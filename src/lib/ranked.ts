@@ -33,7 +33,7 @@ export type Submission =
   | { status: "rejected"; reason: string }
   | { status: "error"; reason: string };
 
-async function errorText(error: unknown): Promise<string> {
+export async function errorText(error: unknown): Promise<string> {
   // FunctionsHttpError carries the Response; our functions return { error }.
   const ctx = (error as { context?: unknown })?.context;
   if (ctx instanceof Response) {

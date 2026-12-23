@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { COLORS, paletteFor, type ColorId } from "@/lib/colors";
 import type { Difficulty } from "@/lib/difficulty";
 import type { Settings } from "@/lib/settings";
@@ -28,7 +28,17 @@ interface Props {
    * doesn't arrive the run goes ahead unranked).
    */
   ranked: Promise<RankedRun | null> | null;
+  /** Versus: the match's seed, and when its first round starts (performance.now() time). */
+  seed?: number;
+  startAt?: number;
+  /** Versus: how the opponent is doing. */
+  rival?: ReactNode;
+  /** Called after every answer. */
+  onProgress?: (records: RoundRecord[]) => void;
 }
+
+/** Time each of 3 · 2 · 1 is shown. */
+const COUNT_MS = COUNTDOWN_MS / 3;
 
 type RankState = "connecting" | "ranked" | "unranked";
 
@@ -62,6 +72,10 @@ export function Game({
   onFinish,
   onAbort,
   ranked,
+  seed,
+  startAt,
+  rival,
+  onProgress,
 }: Props) {
   const palette = useMemo(
     () => paletteFor(difficulty.options),
@@ -83,9 +97,9 @@ export function Game({
   const [waiting, setWaiting] = useState(false);
 
   // Latest props for timer callbacks, without restarting the run.
-  const latest = useRef({ settings, voices, onFinish, onAbort });
+  const latest = useRef({ settings, voices, onFinish, onAbort, onProgress });
   useEffect(() => {
-    latest.current = { settings, voices, onFinish, onAbort };
+    latest.current = { settings, voices, onFinish, onAbort, onProgress };
   });
   const answerRef = useRef<(c: ColorId | null) => void>(() => {});
   /** Answer by button position (keyboard 1–9); positions move in Overload. */
@@ -102,7 +116,7 @@ export function Game({
     let nextId = 0;
     let endAt = 0;
     let lastPulse = -1;
-    let rand: Rand = Math.random;
+    let rand: Rand = seed === undefined ? Math.random : seededRandom(seed);
     let runId: string | null = null;
     const recs: RoundRecord[] = [];
 
@@ -180,6 +194,7 @@ export function Game({
         rt: performance.now() - current.start,
       });
       setRecords(recs.slice());
+      latest.current.onProgress?.(recs.slice());
       setFeedback({ outcome, picked });
       if (outcome === "correct") sfx.correct();
       else if (outcome === "wrong") sfx.wrong();
@@ -227,19 +242,21 @@ export function Game({
       startTrial();
     };
 
-    // 3 · 2 · 1 · go
-    sfx.count(false);
-    say(COUNT_WORDS[3]);
-    later(() => {
-      setCount(2);
-      sfx.count(false);
-      say(COUNT_WORDS[2]);
-    }, 800);
-    later(() => {
-      setCount(1);
-      sfx.count(false);
-      say(COUNT_WORDS[1]);
-    }, 1600);
+    // 3 · 2 · 1 · go. In versus both players start at the same moment, so the
+    // countdown is cut short if this one got here late.
+    const lead =
+      startAt === undefined
+        ? COUNTDOWN_MS
+        : Math.max(0, startAt - performance.now());
+    for (const n of [3, 2, 1]) {
+      const at = lead - n * COUNT_MS;
+      if (at <= -COUNT_MS) continue;
+      later(() => {
+        setCount(n);
+        sfx.count(false);
+        say(COUNT_WORDS[n]);
+      }, Math.max(0, at));
+    }
     later(() => {
       if (!ranked) return begin();
       // Ranked: rounds must come from the server's seed.
@@ -263,7 +280,7 @@ export function Game({
         setRankState(run ? "ranked" : "unranked");
         begin();
       });
-    }, COUNTDOWN_MS);
+    }, lead);
 
     return () => {
       finished = true;
@@ -274,7 +291,7 @@ export function Game({
       silence();
       stopDrone();
     };
-  }, [difficulty, palette, ranked]);
+  }, [difficulty, palette, ranked, seed, startAt]);
 
   /* ---------- keyboard: 1–9 answer, Esc aborts ---------- */
   useEffect(() => {
@@ -372,13 +389,17 @@ export function Game({
                       ? "goal lost"
                       : allowedMisses === 0
                         ? "no misses allowed"
-                        : `${misses} of ${allowedMisses} misses`}
+                        : allowedMisses === null
+                          ? `${misses} missed`
+                          : `${misses} of ${allowedMisses} misses`}
                   </span>
                 </div>
               </>
             )}
           </div>
         </header>
+
+        {rival}
 
         <main className="stage" aria-live="polite">
           {phase === "countdown" && (

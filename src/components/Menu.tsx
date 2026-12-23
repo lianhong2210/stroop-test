@@ -26,6 +26,7 @@ interface Props {
   auth: AuthState;
   onOpenAccount: () => void;
   onOpenLeaderboard: () => void;
+  onOpenVersus: () => void;
 }
 
 function detail(id: DifficultyId) {
@@ -57,6 +58,7 @@ export function Menu({
   auth,
   onOpenAccount,
   onOpenLeaderboard,
+  onOpenVersus,
 }: Props) {
   const hydrated = useHydrated();
   const ready = hydrated && !loading;
@@ -190,6 +192,9 @@ export function Menu({
         </button>
         {auth.status !== "off" && (
           <>
+            <button className="act" onClick={onOpenVersus}>
+              Versus
+            </button>
             <button className="act" onClick={onOpenLeaderboard}>
               Leaderboard
             </button>

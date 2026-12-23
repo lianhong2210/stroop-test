@@ -223,7 +223,7 @@ Docker is only needed if you want to run a full Supabase stack locally. It isn't
 Push the migration in `supabase/migrations/` to your project:
 
 ```bash
-supabase db push
+supabase db push --remote
 ```
 
 This creates:
@@ -248,6 +248,10 @@ supabase functions deploy start-run --no-verify-jwt
 supabase functions deploy finish-run --no-verify-jwt
 ```
 
+```bash
+supabase functions deploy versus --no-verify-jwt
+```
+
 `--no-verify-jwt` matches `supabase/config.toml`: the functions check the player's session themselves, which works with the new API keys.
 
 The functions also need `TURNSTILE_SECRET_KEY` from Part 3.3. Check that it's set:
@@ -256,9 +260,19 @@ The functions also need `TURNSTILE_SECRET_KEY` from Part 3.3. Check that it's se
 supabase secrets list
 ```
 
-**Redeploy both functions whenever `supabase/functions/_shared/stroop.ts` changes.** That file holds the rounds, timings and pass marks, and the server replays runs with it. If the server's copy and the game's copy differ, every ranked run is rejected.
+**Redeploy all three functions whenever `supabase/functions/_shared/stroop.ts` changes.** That file holds the rounds, timings and pass marks, and the server replays runs with it. If the server's copy and the game's copy differ, every ranked run is rejected.
 
 **Redeploy both functions after this change too:** the run check, rate limit and ban check live in them.
+
+### 6.5 Versus mode
+Versus needs no new keys and nothing in Cloudflare or Google. In this order:
+
+1. Run `supabase db push --remote`. It adds the `versus_matches`, `versus_players` and `versus_attempts` tables.
+2. Deploy the `versus` function (6.4).
+3. In the dashboard, open **Realtime → Settings**. Check that Realtime is on and that **Allow public access** is **on** (the default). Guests have no login, so they can't use private channels. Each match uses a random channel name that only its two players are told, and nothing sent there can change a result.
+4. Deploy the website last, so the **Versus** button never appears before the server is ready.
+
+If Realtime is off, matches still work, but the opponent's progress doesn't show while you play.
 
 ---
 
@@ -336,4 +350,5 @@ If `p5_avg_rt_ms` (the fastest 5% of accepted runs) is close to the limit for a 
 
 ### Limits that apply to every player
 - 60 ranked runs per player per hour (`RUNS_PER_HOUR` in `start-run`). Past it, runs still play, unranked.
+- 30 versus matches per host and 40 joins per IP address per hour (`MATCHES_PER_HOUR` and `JOINS_PER_HOUR` in `versus`). Banned players can't host.
 - Only suspicious runs that would land in the top 10 are held (`REVIEW_TOP` in `finish-run`).

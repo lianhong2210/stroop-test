@@ -41,7 +41,7 @@ export default function PrivacyPage() {
         <h2>Signing in with Google</h2>
         <p>
           Signing in is optional and only needed to put scores on the
-          leaderboard. Google&apos;s sign-in button is loaded from Google only
+          leaderboard or to host a versus match. Google&apos;s sign-in button is loaded from Google only
           when you open the sign-in form. When you sign in, Google shares your
           email address, name and profile picture with the game&apos;s sign-in
           service. These are stored as your account record so you can stay
@@ -77,6 +77,21 @@ export default function PrivacyPage() {
           </li>
         </ul>
 
+        <h2>Versus matches</h2>
+        <p>
+          Hosting a match needs an account. Joining one from a link doesn&apos;t:
+          you type a nickname, and it is shown to the person you play. For each
+          match we store the players&apos; names, answers, timing and scores so the
+          server can decide who won. Matches don&apos;t appear on the
+          leaderboard. They are kept for at least a day and deleted the next
+          time someone opens a new match.
+        </p>
+        <p>
+          To stop people guessing match codes, joining also stores a scrambled
+          (hashed) form of your IP address and the time. Entries older than an
+          hour are deleted the next time someone joins a match.
+        </p>
+
         <h2>What is public</h2>
         <p>
           Your username, your best scores and your average reaction time can
@@ -85,8 +100,8 @@ export default function PrivacyPage() {
 
         <h2>Bot check</h2>
         <p>
-          When you start a run that can count for the leaderboard, Cloudflare
-          Turnstile checks in the background that you are not a bot. Cloudflare
+          When you start a run that can count for the leaderboard, or open or
+          join a versus match, Cloudflare Turnstile checks in the background that you are not a bot. Cloudflare
           processes technical information about your browser and connection to
           do this. There is no puzzle to solve.
         </p>
@@ -100,7 +115,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Supabase</strong> stores accounts, usernames and scores, and
-            handles sign-in.
+            handles sign-in. It also passes live progress between the two
+            players of a versus match.
           </li>
           <li>
             <strong>Google</strong> provides the &ldquo;Sign in with

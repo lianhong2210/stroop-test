@@ -44,7 +44,8 @@ export default function TermsPage() {
         <ul>
           <li>
             You can play without an account. Signing in with Google is
-            optional and only needed for the leaderboard.
+            optional and only needed for the leaderboard and for hosting
+            versus matches.
           </li>
           <li>Use one account, your own, and keep it to yourself.</li>
           <li>

@@ -31,6 +31,7 @@ import {
 import { useStore } from "@/lib/store";
 import type { GameResult } from "@/lib/trial";
 import { warmTurnstile } from "@/lib/turnstile";
+import { versusEntry } from "@/lib/versus";
 import { AccountPanel } from "./AccountPanel";
 import { Game } from "./Game";
 import { LeaderboardPanel } from "./LeaderboardPanel";
@@ -39,8 +40,9 @@ import { Results, type ResultInfo } from "./Results";
 import { SettingsPanel } from "./SettingsPanel";
 import { SoundbotPanel } from "./SoundbotPanel";
 import { SoundGate } from "./SoundGate";
+import { Versus } from "./Versus";
 
-type Screen = "menu" | "game" | "results";
+type Screen = "menu" | "game" | "results" | "versus";
 type Modal = "settings" | "voice" | "account" | "leaderboard" | null;
 
 export function StroopGame() {
@@ -69,6 +71,22 @@ export function StroopGame() {
   /** Signed in: what the server made of the last finished run. */
   const [submission, setSubmission] = useState<Submission | null>(null);
   const submittingRun = useRef<string | null>(null);
+  /** Versus: the invite code this page was opened with (null = hosting). */
+  const [versusCode, setVersusCode] = useState<string | null>(null);
+  const [versusPlaying, setVersusPlaying] = useState(false);
+
+  // Opened from an invite link, or back from signing in to host.
+  const versusOn = auth.status !== "off";
+  useEffect(() => {
+    if (!versusOn) return;
+    const id = window.setTimeout(() => {
+      const entry = versusEntry();
+      if (!entry) return;
+      setVersusCode(entry.code);
+      setScreen("versus");
+    });
+    return () => window.clearTimeout(id);
+  }, [versusOn]);
 
   // Signed in: load the account's progress, or give a first-time account the
   // guest progress from this device; then save every change to the account.
@@ -86,7 +104,9 @@ export function StroopGame() {
 
   // Same for the server: wake it whenever a run could be started next.
   useEffect(() => {
-    if (auth.status === "signed-in" && screen !== "game") warmRankedRun();
+    if (auth.status === "signed-in" && (screen === "menu" || screen === "results")) {
+      warmRankedRun();
+    }
   }, [auth.status, screen]);
 
   // Leaderboard tabs: only modes this player can see, so it never gives away
@@ -110,7 +130,7 @@ export function StroopGame() {
   }, []);
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [screen]);
+  }, [screen, versusPlaying]);
   useEffect(() => setMusicVolume(settings.musicVolume), [settings.musicVolume]);
 
   // Music: menu score on the menu, pass/fail score on results, silence in play.
@@ -119,7 +139,7 @@ export function StroopGame() {
   const scene: Scene | null =
     !audioReady || muted || !settings.music
       ? null
-      : screen === "menu"
+      : screen === "menu" || (screen === "versus" && !versusPlaying)
         ? "menu"
         : screen === "results"
           ? resultGood
@@ -210,6 +230,11 @@ export function StroopGame() {
     setFreshUnlock((f) => (f === id ? null : f));
   }, []);
 
+  const openVersus = () => {
+    setVersusCode(null);
+    setScreen("versus");
+  };
+
   const toMenu = useCallback(() => {
     silence();
     setScreen("menu");
@@ -279,7 +304,7 @@ export function StroopGame() {
   };
 
   return (
-    <div className={`shell ${screen === "game" ? "shell-game" : ""}`}>
+    <div className={`shell ${screen === "game" || versusPlaying ? "shell-game" : ""}`}>
       <div className="room-light" aria-hidden />
       {screen === "menu" && (
         <div className="tv" aria-hidden>
@@ -301,6 +326,20 @@ export function StroopGame() {
           auth={auth}
           onOpenAccount={() => setModal("account")}
           onOpenLeaderboard={() => openBoard()}
+          onOpenVersus={openVersus}
+        />
+      )}
+
+      {screen === "versus" && (
+        <Versus
+          code={versusCode}
+          auth={auth}
+          progress={progress}
+          settings={settings}
+          voices={voices}
+          onOpenAccount={() => setModal("account")}
+          onPlaying={setVersusPlaying}
+          onExit={toMenu}
         />
       )}
 

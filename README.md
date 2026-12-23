@@ -169,6 +169,20 @@ Review held runs and moderate players from the Supabase SQL editor: see [Fair pl
 
 If the bot check or the server doesn't answer within 1.5 seconds of the countdown ending, the run still plays, just unranked.
 
+## Versus
+
+A private 1v1 by invite link. Both players get the same words at the same moment.
+
+- **Hosting** needs an account. Choose **Versus** on the menu, pick a mode you've unlocked (Easy, Normal or Hard) and send the link.
+- **Joining** doesn't. A friend opens the link and types a nickname, or plays under their username if they're signed in.
+- **Winning:** most correct, then the faster average reaction time. Equal on both is a draw.
+- **Quitting** (Esc), reloading mid-game or running out of time counts as not finishing.
+- **Separate from solo play:** matches don't touch the leaderboard, personal bests or unlocks.
+
+How it works: the `versus` Edge Function issues the seed and start time once both are ready, then replays each player's answers with the same `checkRun` as ranked runs and decides the result. Guests have no account, so each seat is proved by a random token; only its hash is stored. The live channel (Supabase Realtime) carries the opponent's progress for display and "something changed" hints. If it drops, the game asks the server every couple of seconds instead.
+
+Limits: 30 matches per host and 40 joins per IP address an hour. Banned players can't host. Guest nicknames go through a basic word filter (`nicknameProblem` in `supabase/functions/_shared/versus.ts`).
+
 ## Accessibility
 
 - Every answer can be made from the keyboard.
@@ -188,7 +202,7 @@ npm run dev
 
 Then open <http://localhost:3000>.
 
-Accounts and the leaderboard need a Supabase project, a Google OAuth client and a Turnstile widget. [`docs/backend-setup.md`](docs/backend-setup.md) walks through all three, plus the `.env` values, `supabase db push` and deploying the two Edge Functions. Without those `.env` values, the game runs fine and simply hides **Sign in** and **Leaderboard**.
+Accounts and the leaderboard need a Supabase project, a Google OAuth client and a Turnstile widget. [`docs/backend-setup.md`](docs/backend-setup.md) walks through all three, plus the `.env` values, `supabase db push --remote` and deploying the three Edge Functions. Without those `.env` values, the game runs fine and simply hides **Sign in**, **Leaderboard** and **Versus**.
 
 **On a phone or tablet:** connect it to the same Wi-Fi and open `http://<your computer's local IP>:3000`. `next.config.ts` allows private network addresses (`192.168.*.*`, `10.*.*.*`, `172.*.*.*`, `*.local`) for the dev server. Without that, Next.js blocks its development scripts and the page loads but never responds to taps.
 
@@ -202,8 +216,8 @@ npm start
 ## Built with
 
 - [Next.js 16](https://nextjs.org) (App Router), React 19 and TypeScript, exported as a static site.
-- [Supabase](https://supabase.com): Google sign-in, Postgres, and two Edge Functions (Deno) for ranked runs.
-- [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/): an invisible bot check before ranked runs.
+- [Supabase](https://supabase.com): Google sign-in, Postgres, three Edge Functions (Deno) for ranked runs and versus, and Realtime for live versus progress.
+- [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/): an invisible bot check before ranked runs and versus matches.
 - **Web Speech API** for the voice.
 - **Web Audio API** for all music and sound effects, synthesised on the fly.
 - Plain CSS for all visuals, including the scanlines, film grain and scratched type.
@@ -220,9 +234,12 @@ supabase/
   migrations/          tables, access rules, leaderboard functions
   functions/
     _shared/stroop.ts  game rules and round generation (used by game AND server)
+    _shared/versus.ts  versus types, codes, winner and nickname filter (game AND server)
     _shared/http.ts    helpers for the functions
+    _shared/turnstile.ts  bot check
     start-run/         bot check, then issue a seeded run
     finish-run/        replay, score and keep the best
+    versus/            create, join, start and settle 1v1 matches
 public/
   icons/               192/512 px and maskable app icons
   _headers             Cloudflare headers: caching, HTTPS, hide the pages.dev copy
@@ -252,6 +269,7 @@ src/
     Menu.tsx           CRT menu and mode list
     Game.tsx           the game loop and viewfinder
     Results.tsx        the evaluation report
+    Versus.tsx         hosting, joining, lobby and versus results
     SettingsPanel.tsx  settings form
     SoundbotPanel.tsx  voice picker
     AccountPanel.tsx   sign in, username, sign out, delete account
@@ -266,6 +284,7 @@ src/
     auth.ts            sign-in state, username, account deletion
     turnstile.ts       invisible bot check
     ranked.ts          start-run / finish-run calls
+    versus.ts          versus calls, live updates and invite links
     leaderboard.ts     reads the leaderboard
     soundbot.ts        voices and speech
     sfx.ts             sound effects and ambience
@@ -279,8 +298,8 @@ src/
 
 | To change | Edit |
 | --- | --- |
-| Rounds, timings, pass marks, penalties, unlock order | `RULES` in `supabase/functions/_shared/stroop.ts`, then redeploy both functions |
-| How often the word matches its ink (`CONGRUENT_CHANCE`) | `supabase/functions/_shared/stroop.ts`, then redeploy both functions |
+| Rounds, timings, pass marks, penalties, unlock order | `RULES` in `supabase/functions/_shared/stroop.ts`, then redeploy all three functions |
+| How often the word matches its ink (`CONGRUENT_CHANCE`) | `supabase/functions/_shared/stroop.ts`, then redeploy all three functions |
 | Ink colours | `src/lib/colors.ts` (the order they're added is in `_shared/stroop.ts`) |
 | Mode names and descriptions | `src/lib/difficulty.ts` |
 | Voices and their tuning | `PERSONAS` in `src/lib/soundbot.ts` |
