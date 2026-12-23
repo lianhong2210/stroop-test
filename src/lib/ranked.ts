@@ -1,5 +1,6 @@
 "use client";
 
+import { ensurePlayer } from "./auth";
 import type { DifficultyId } from "./difficulty";
 import { getSupabase } from "./supabase";
 import { takeTurnstileToken } from "./turnstile";
@@ -7,7 +8,9 @@ import type { RoundRecord } from "./trial";
 
 /** Length of the 3 · 2 · 1 countdown. The ranked run is requested as it starts. */
 export const COUNTDOWN_MS = 2400;
-/** Extra wait after the countdown for a ranked run before playing unranked. */
+/** One beat of the countdown. The ranked run is due before the last one. */
+export const COUNT_BEAT_MS = COUNTDOWN_MS / 3;
+/** How long the countdown may hold for a late ranked run before playing unranked. */
 export const RANKED_WAIT_MS = 1500;
 /** Time kept back from the bot check for the start-run call itself. */
 const START_RUN_MS = 500;
@@ -61,6 +64,7 @@ export function warmRankedRun() {
 
 /**
  * Ask the server for a ranked run: passes the bot check, then gets a seed.
+ * A player who isn't signed in becomes a guest first.
  * Resolves to null if anything fails, and the game runs unranked instead.
  */
 export async function startRankedRun(
@@ -68,9 +72,12 @@ export async function startRankedRun(
 ): Promise<RankedRun | null> {
   const sb = getSupabase();
   if (!sb) return null;
-  const token = await takeTurnstileToken(
-    COUNTDOWN_MS + RANKED_WAIT_MS - START_RUN_MS,
+  // Side by side: both have to fit in the countdown.
+  const pendingToken = takeTurnstileToken(
+    2 * COUNT_BEAT_MS + RANKED_WAIT_MS - START_RUN_MS,
   );
+  if (!(await ensurePlayer())) return null;
+  const token = await pendingToken;
   if (!token) {
     console.warn("[ranked] bot check unavailable; playing unranked");
     return null;

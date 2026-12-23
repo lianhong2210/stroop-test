@@ -14,7 +14,7 @@ export interface LeaderRow {
 export interface Leaderboard {
   /** Top entries, best first. */
   top: LeaderRow[];
-  /** The signed-in player's row when they're outside the top. */
+  /** The player's own row (signed in or guest) when they're outside the top. */
   me: LeaderRow | null;
   /** Players with a score in this mode. */
   total: number;

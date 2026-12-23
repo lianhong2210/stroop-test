@@ -100,6 +100,14 @@ Open <https://console.cloud.google.com> and sign in with the Google account that
 4. Optional: in **Sign In / Providers → Email**, turn the email provider off, so that Google is the only way to create an account.
    - **Don't** turn off **Allow new users to sign up** in the general auth settings. That would block Google sign-ups too.
 
+### 3.1b Turn on guests
+In **Authentication → Sign In / Providers**, switch on **Allow anonymous sign-ins** and save. This is what lets people who aren't signed in reach the leaderboard. While it's off, their runs play unranked.
+
+- **Updating a live site?** Do this only after the database push and all the function deploys (6.3 and 6.4). The older `versus` function would let guests host matches.
+- **Don't** turn on CAPTCHA protection in the auth settings. The game sends its Turnstile token to `start-run`, not to sign-in.
+- Supabase limits anonymous sign-ins to 30 an hour per IP address by default (**Authentication → Rate Limits**).
+- Guests count towards your monthly active users. To clear old ones who never scored, see Part 8.
+
 ### 3.2 Where players may be sent back to
 Go to **Authentication → URL Configuration**:
 
@@ -229,7 +237,7 @@ supabase db push --remote
 This creates:
 - the `profiles`, `runs` and `best_scores` tables, with their access rules
 - the leaderboard and account functions
-- the trigger that gives each new player a random `Subject-#####` name
+- the trigger that gives each new player a random `Subject-#######` name
 
 To check, open **Table Editor** in the dashboard. The three tables should be listed, each marked RLS enabled.
 
@@ -250,6 +258,10 @@ supabase functions deploy finish-run --no-verify-jwt
 
 ```bash
 supabase functions deploy versus --no-verify-jwt
+```
+
+```bash
+supabase functions deploy claim-guest --no-verify-jwt
 ```
 
 `--no-verify-jwt` matches `supabase/config.toml`: the functions check the player's session themselves, which works with the new API keys.
@@ -285,6 +297,7 @@ Once the app code is in place:
    - In Supabase, **Authentication → Users** lists you.
 2. Start a run. No captcha appears. In Supabase, **Edge Functions → start-run → Logs** shows a successful Turnstile check.
 3. Finish a run. Your score appears in the leaderboard.
+   - Do the same in a private window without signing in. After the first score you're asked for a name, and it shows on the board.
 4. Repeat on `https://stroop.lianhonglim.my` after deploying.
 
 ### Common errors
@@ -338,6 +351,21 @@ Use the player's current username (any case).
 | Lift a ban (scores are not restored) | `select admin.unban('Subject-12345');` |
 
 Banned players can still sign in and play, unranked.
+
+Guests work the same way. A banned guest can come back as a new one by clearing their browser data.
+
+### Clear out old guests
+Guests who never got a score, and haven't been back for 30 days. This deletes them for good:
+
+```sql
+delete from auth.users u
+where u.is_anonymous
+  and coalesce(u.last_sign_in_at, u.created_at) < now() - interval '30 days'
+  and not exists (select 1 from public.best_scores b where b.user_id = u.id)
+  and not exists (select 1 from public.runs r where r.user_id = u.id
+                  and (r.status = 'held' or r.started_at > now() - interval '30 days'))
+  and not exists (select 1 from public.banned_players p where p.user_id = u.id);
+```
 
 ### Tuning the check
 The speed limits in `FAST_MEDIAN_MS` (`supabase/functions/_shared/stroop.ts`) are starting guesses. Once real players have played, compare them with:

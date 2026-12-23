@@ -209,6 +209,10 @@ export function Menu({
                 </>
               ) : auth.status === "loading" ? (
                 <span>…</span>
+              ) : auth.status === "guest" ? (
+                <>
+                  Guest <span>· {auth.profile?.username ?? "…"}</span>
+                </>
               ) : (
                 "Sign in"
               )}

@@ -44,8 +44,9 @@ export default function TermsPage() {
         <ul>
           <li>
             You can play without an account. Signing in with Google is
-            optional and only needed for the leaderboard and for hosting
-            versus matches.
+            optional: it keeps your scores and progress across devices, and
+            is needed for hosting versus matches. Guests can appear on the
+            leaderboard too, and these rules apply to them as well.
           </li>
           <li>Use one account, your own, and keep it to yourself.</li>
           <li>

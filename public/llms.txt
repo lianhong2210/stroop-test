@@ -4,10 +4,10 @@
 
 Key facts:
 
-- Free, no ads, no download. Playing as a guest needs no account; progress is saved in the browser.
+- Free, no ads, no download. Playing as a guest needs no account; progress is saved in the browser, and guest scores count for the leaderboard.
 - Modes: Easy (3 colours, 10 words, 6 seconds each, pass 7/10), Normal (6 colours, 20 words, 3 seconds each, pass 15/20), Hard (9 colours, 20 words, 3 seconds each, pass 20/20). Each mode unlocks the next. There is a hidden mode after Hard.
 - Controls: click or tap the answer, or press keys 1 to 9; Esc quits a run.
-- Optional Google sign-in puts scores on a leaderboard showing the top five per mode. Ranked runs are checked by the server.
+- A leaderboard shows the top five per mode. Optional Google sign-in keeps scores and progress across devices. Ranked runs are checked by the server.
 - It is a game based on the Stroop effect (J. Ridley Stroop, 1935), not a medical or psychological assessment.
 
 ## Pages

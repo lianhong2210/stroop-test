@@ -27,7 +27,7 @@ interface Props {
   onPlay: (id: DifficultyId) => void;
   onNarrate: (line: string) => void;
   auth: AuthState;
-  /** Signed in: what the server made of this run (null = it wasn't ranked). */
+  /** What the server made of this run (null = it wasn't ranked). */
   submission: Submission | null;
   onOpenLeaderboard: () => void;
   onOpenAccount: () => void;
@@ -44,7 +44,8 @@ function Ranking({
   rounds: number | null;
   onOpenAccount: () => void;
 }) {
-  if (auth.status !== "signed-in") {
+  // No session at all: a guest one couldn't be created when the run started.
+  if (!auth.user) {
     return (
       <p className="ranking">
         <span>Leaderboard:</span> not ranked.{" "}
@@ -91,6 +92,15 @@ function Ranking({
             : submission.best
               ? ` · your best stays ${submission.best.score}${of} (${submission.best.avgRtMs} ms)`
               : ""}
+          {auth.status === "guest" && auth.profile && (
+            <>
+              {" "}
+              · listed as {auth.profile.username}{" "}
+              <button className="act act-quiet" onClick={onOpenAccount}>
+                <u>Change</u>
+              </button>
+            </>
+          )}
         </p>
       );
     }

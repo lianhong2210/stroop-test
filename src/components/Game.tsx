@@ -5,7 +5,7 @@ import { COLORS, paletteFor, type ColorId } from "@/lib/colors";
 import type { Difficulty } from "@/lib/difficulty";
 import type { Settings } from "@/lib/settings";
 import { sfx, startDrone, stopDrone } from "@/lib/sfx";
-import { COUNTDOWN_MS, RANKED_WAIT_MS, type RankedRun } from "@/lib/ranked";
+import { COUNT_BEAT_MS, RANKED_WAIT_MS, type RankedRun } from "@/lib/ranked";
 import { silence, speak } from "@/lib/soundbot";
 import { seededRandom, type Rand } from "@shared/stroop";
 import {
@@ -23,8 +23,8 @@ interface Props {
   onFinish: (result: GameResult) => void;
   onAbort: () => void;
   /**
-   * Signed-in players: the server is issuing a ranked run. Its seed decides
-   * the rounds, so play waits for it after the countdown (briefly; if it
+   * Signed-in players and guests: the server is issuing a ranked run. Its seed decides
+   * the rounds, so the countdown holds for it (briefly; if it
    * doesn't arrive the run goes ahead unranked).
    */
   ranked: Promise<RankedRun | null> | null;
@@ -80,7 +80,6 @@ export function Game({
   const [rankState, setRankState] = useState<RankState | null>(
     ranked ? "connecting" : null,
   );
-  const [waiting, setWaiting] = useState(false);
 
   // Latest props for timer callbacks, without restarting the run.
   const latest = useRef({ settings, voices, onFinish, onAbort });
@@ -217,7 +216,6 @@ export function Game({
 
     const begin = () => {
       sfx.count(true);
-      setWaiting(false);
       setPhase("play");
       if (latest.current.settings.ambience) startDrone();
       if (difficulty.durationMs !== null) {
@@ -234,24 +232,19 @@ export function Game({
       setCount(2);
       sfx.count(false);
       say(COUNT_WORDS[2]);
-    }, 800);
-    later(() => {
+    }, COUNT_BEAT_MS);
+    // The last beat always leads straight into the first word. A ranked run's
+    // rounds come from the server's seed, so if that's late, "2" holds.
+    const lastBeat = () => {
       setCount(1);
       sfx.count(false);
       say(COUNT_WORDS[1]);
-    }, 1600);
+      later(begin, COUNT_BEAT_MS);
+    };
     later(() => {
-      if (!ranked) return begin();
-      // Ranked: rounds must come from the server's seed.
+      if (!ranked) return lastBeat();
       let settled = false;
-      setWaiting(true);
-      const giveUp = later(() => {
-        if (settled) return;
-        settled = true;
-        setRankState("unranked");
-        begin();
-      }, RANKED_WAIT_MS);
-      ranked.then((run) => {
+      const settle = (run: RankedRun | null) => {
         if (settled || finished) return;
         settled = true;
         clearTimeout(giveUp);
@@ -261,9 +254,11 @@ export function Game({
           runId = run.runId;
         }
         setRankState(run ? "ranked" : "unranked");
-        begin();
-      });
-    }, COUNTDOWN_MS);
+        lastBeat();
+      };
+      const giveUp = later(() => settle(null), RANKED_WAIT_MS);
+      void ranked.then(settle);
+    }, 2 * COUNT_BEAT_MS);
 
     return () => {
       finished = true;
@@ -382,8 +377,8 @@ export function Game({
 
         <main className="stage" aria-live="polite">
           {phase === "countdown" && (
-            <div key={waiting ? "wait" : count} className="countdown scratch">
-              {waiting ? "…" : count}
+            <div key={count} className="countdown scratch">
+              {count}
             </div>
           )}
 

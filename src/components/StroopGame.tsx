@@ -19,6 +19,7 @@ import {
   type RankedRun,
   type Submission,
 } from "@/lib/ranked";
+import { guestNamedStore } from "@/lib/guestName";
 import { settingsStore } from "@/lib/settings";
 import { rememberSoundChoice, soundChoiceStore } from "@/lib/soundChoice";
 import { primeAudio, setMuted, setSfxEnabled, sfx } from "@/lib/sfx";
@@ -36,6 +37,7 @@ import { AccountPanel } from "./AccountPanel";
 import { Game } from "./Game";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { Menu } from "./Menu";
+import { NamePanel } from "./NamePanel";
 import { Results, type ResultInfo } from "./Results";
 import { SettingsPanel } from "./SettingsPanel";
 import { SoundbotPanel } from "./SoundbotPanel";
@@ -43,7 +45,10 @@ import { SoundGate } from "./SoundGate";
 import { Versus } from "./Versus";
 
 type Screen = "menu" | "game" | "results" | "versus";
-type Modal = "settings" | "voice" | "account" | "leaderboard" | null;
+type Modal = "settings" | "voice" | "account" | "leaderboard" | "name" | null;
+
+/** Lets the report and its stamp land before asking a guest for a name. */
+const ASK_NAME_DELAY_MS = 1600;
 
 export function StroopGame() {
   const progress = useStore(progressStore);
@@ -66,9 +71,9 @@ export function StroopGame() {
   const [freshUnlock, setFreshUnlock] = useState<DifficultyId | null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [boardMode, setBoardMode] = useState<DifficultyId>("easy");
-  /** Signed in: the server issuing this run's seed. */
+  /** The server issuing this run's seed (null when accounts are off). */
   const [ranked, setRanked] = useState<Promise<RankedRun | null> | null>(null);
-  /** Signed in: what the server made of the last finished run. */
+  /** What the server made of the last finished run (null = unranked). */
   const [submission, setSubmission] = useState<Submission | null>(null);
   const submittingRun = useRef<string | null>(null);
   /** Versus: the invite code this page was opened with (null = hosting). */
@@ -97,17 +102,39 @@ export function StroopGame() {
     auth.status === "loading" ||
     (userId !== null && (sync.forUser !== userId || sync.busy));
 
+  // Everyone's runs are ranked, guests included, once accounts are set up.
+  const canRank = auth.status !== "off" && auth.status !== "loading";
+
   // Keep a bot-check token ready so ranked runs start without delay.
   useEffect(() => {
-    if (auth.status === "signed-in") warmTurnstile();
-  }, [auth.status]);
+    if (canRank && !gate) warmTurnstile();
+  }, [canRank, gate]);
 
   // Same for the server: wake it whenever a run could be started next.
   useEffect(() => {
-    if (auth.status === "signed-in" && (screen === "menu" || screen === "results")) {
+    if (canRank && !gate && (screen === "menu" || screen === "results")) {
       warmRankedRun();
     }
-  }, [auth.status, screen]);
+  }, [canRank, gate, screen]);
+
+  // A guest's first score reached the server: ask once for a name to show on
+  // the leaderboard. Until then (or if they skip) it's under a random one.
+  const guestId = auth.status === "guest" ? auth.user.id : null;
+  const namedGuest = useStore(guestNamedStore);
+  const hasScore =
+    (submission?.status === "accepted" || submission?.status === "held") &&
+    submission.score > 0;
+  const askName =
+    guestId !== null &&
+    guestId !== namedGuest &&
+    hasScore &&
+    screen === "results" &&
+    modal === null;
+  useEffect(() => {
+    if (!askName) return;
+    const id = window.setTimeout(() => setModal("name"), ASK_NAME_DELAY_MS);
+    return () => window.clearTimeout(id);
+  }, [askName]);
 
   // Leaderboard tabs: only modes this player can see, so it never gives away
   // a hidden mode.
@@ -219,10 +246,11 @@ export function StroopGame() {
     setModal(null);
     setSubmission(null);
     submittingRun.current = null;
+    const { status } = getAuth();
     setRanked(
-      getAuth().status === "signed-in"
-        ? startRankedRun(id).catch(() => null)
-        : null,
+      status === "off" || status === "loading"
+        ? null
+        : startRankedRun(id).catch(() => null),
     );
     setMode(id);
     setRunKey((k) => k + 1);
@@ -293,6 +321,11 @@ export function StroopGame() {
   }, []);
 
   const closeModal = useCallback(() => setModal(null), []);
+  // Saved or skipped, a guest is only asked once.
+  const closeName = useCallback(() => {
+    guestNamedStore.set(guestId);
+    setModal(null);
+  }, [guestId]);
 
   const reset = () => {
     if (
@@ -392,12 +425,15 @@ export function StroopGame() {
 
       {modal === "account" && <AccountPanel auth={auth} onClose={closeModal} />}
 
+      {modal === "name" && auth.status === "guest" && (
+        <NamePanel current={auth.profile?.username ?? null} onClose={closeName} />
+      )}
+
       {modal === "leaderboard" && (
         <LeaderboardPanel
           modes={boardModes}
           initialMode={boardMode}
           auth={auth}
-          onOpenAccount={() => setModal("account")}
           onClose={closeModal}
         />
       )}

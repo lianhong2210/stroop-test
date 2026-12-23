@@ -4,6 +4,8 @@
 // → 200 { runId, seed }
 // → 400 / 401 / 403 / 429 { error }
 //
+// The player is signed in, or a guest (a Supabase anonymous user).
+//
 // The seed decides every round of the run, so the server can replay it later
 // in finish-run and score the answers itself.
 //
@@ -23,7 +25,7 @@ Deno.serve(async (req) => {
 
   const admin = adminClient();
   const user = await requireUser(req, admin);
-  if (!user) return json({ error: "sign in to play ranked runs" }, 401);
+  if (!user) return json({ error: "no session for a ranked run" }, 401);
 
   const body = await readJson(req);
   const mode = body?.mode;

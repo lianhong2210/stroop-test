@@ -133,11 +133,17 @@ If you chose **Continue without sound** on the opening screen, Settings shows a 
 
 ## Accounts and the leaderboard
 
-Playing never needs an account. To get on the leaderboard, choose **Sign in** on the menu and sign in with Google.
+Playing never needs an account, and neither does the leaderboard. Signing in with Google (**Sign in** on the menu) keeps scores and progress on every device.
 
-- **Your public name:** you start as a random `Subject-#####`. Change it under **Subject** on the menu (3–16 letters, numbers, `_` or `-`, unique). Your Google name and email are never shown.
+- **Guests:** the first run of someone who isn't signed in creates a guest, which is a Supabase anonymous user. Their runs are checked and ranked like anyone else's.
+  - **Name:** after their first ranked score they're asked once for a name. Until then, or if they skip it, they're listed under a random one. They can change it later under **Guest** on the menu. Names go through the same word filter as versus nicknames.
+  - **Signing in:** the guest's scores move to the account (`claim-guest`). The name moves too, if the account still has its random one.
+  - **One browser:** clearing site data loses the guest. Their old score stays on the board, and the next run starts a new guest.
+  - **If a guest can't be created** (anonymous sign-ins are off, or the server doesn't answer), the run plays unranked.
+
+- **Your public name:** you start as a random `Subject-#######`. Change it under **Subject** on the menu (3–16 letters, numbers, `_` or `-`, unique). Your Google name and email are never shown.
 - **Leaderboard:** shows the top 5 per mode. Ranking is by score, then by faster average reaction time, then by who got there first. If you're outside the top 5, your own position is shown underneath. Tabs only show modes you can see, so Overload stays secret until you unlock it.
-- **Ranked runs:** while you're signed in, every run is ranked. The viewfinder shows *ranked* in the corner, and the report says where the run placed.
+- **Ranked runs:** every run is ranked, signed in or not. The viewfinder shows *ranked* in the corner, and the report says where the run placed.
 - **Progress follows the account:** unlocked modes and personal bests are saved to the account.
   - **Signing in to an account that already has progress** loads that progress onto the device.
   - **First sign-in:** progress played as a guest on this device is copied to the new account.
@@ -147,7 +153,7 @@ Playing never needs an account. To get on the leaderboard, choose **Sign in** on
 
 ### How scores are kept honest
 
-1. **Bot check.** When a signed-in player starts a run, an invisible Cloudflare Turnstile check runs. The `start-run` Edge Function verifies it and issues the run with a random seed.
+1. **Bot check.** When a player starts a run, an invisible Cloudflare Turnstile check runs. The `start-run` Edge Function verifies it and issues the run with a random seed.
 2. **Seeded rounds.** The seed decides every word, ink and button layout in that run.
 3. **Server replay.** After the run, the game sends only what was pressed and when. The `finish-run` function replays the run from the seed with the same code (`supabase/functions/_shared/stroop.ts`) and scores it itself. It rejects:
    - reaction times faster than a human can read a colour
@@ -162,12 +168,12 @@ Playing never needs an account. To get on the leaderboard, choose **Sign in** on
    - **random-mistakes:** wrong answers on mismatched words never pick the written word, which is the mistake people make
 
    A suspicious run that would land in the top 10 is **held**: it stays off the board until approved. Suspicious runs further down are accepted, with their flags saved.
-5. **Limits and bans.** A player can start 60 ranked runs an hour. Banned players can still play, unranked.
+5. **Limits and bans.** A player can start 60 ranked runs an hour. Banned players can still play, unranked. A banned guest can come back as a new guest by clearing their browser data.
 6. **Best score kept.** Only the best checked run per player and mode is stored.
 
 Review held runs and moderate players from the Supabase SQL editor: see [Fair play and moderation](docs/backend-setup.md#part-8-fair-play-and-moderation).
 
-If the bot check or the server doesn't answer within 1.5 seconds of the countdown ending, the run still plays, just unranked.
+If the bot check or the server is slow, the countdown holds on 2 for up to 1.5 seconds. After that the run still plays, just unranked.
 
 ## Versus
 
@@ -203,7 +209,7 @@ npm run dev
 
 Then open <http://localhost:3000>.
 
-Accounts and the leaderboard need a Supabase project, a Google OAuth client and a Turnstile widget. [`docs/backend-setup.md`](docs/backend-setup.md) walks through all three, plus the `.env` values, `supabase db push --remote` and deploying the three Edge Functions. Without those `.env` values, the game runs fine and simply hides **Sign in**, **Leaderboard** and **Versus**.
+Accounts and the leaderboard need a Supabase project, a Google OAuth client and a Turnstile widget. [`docs/backend-setup.md`](docs/backend-setup.md) walks through all three, plus the `.env` values, `supabase db push --remote` and deploying the four Edge Functions. Without those `.env` values, the game runs fine and simply hides **Sign in**, **Leaderboard** and **Versus**.
 
 **On a phone or tablet:** connect it to the same Wi-Fi and open `http://<your computer's local IP>:3000`. `next.config.ts` allows private network addresses (`192.168.*.*`, `10.*.*.*`, `172.*.*.*`, `*.local`) for the dev server. Without that, Next.js blocks its development scripts and the page loads but never responds to taps.
 
@@ -217,7 +223,7 @@ npm start
 ## Built with
 
 - [Next.js 16](https://nextjs.org) (App Router), React 19 and TypeScript, exported as a static site.
-- [Supabase](https://supabase.com): Google sign-in, Postgres, three Edge Functions (Deno) for ranked runs and versus, and Realtime for versus updates.
+- [Supabase](https://supabase.com): Google sign-in, Postgres, four Edge Functions (Deno) for ranked runs, guests and versus, and Realtime for versus updates.
 - [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/): an invisible bot check before ranked runs and versus matches.
 - **Web Speech API** for the voice.
 - **Web Audio API** for all music and sound effects, synthesised on the fly.
@@ -240,6 +246,7 @@ supabase/
     _shared/turnstile.ts  bot check
     start-run/         bot check, then issue a seeded run
     finish-run/        replay, score and keep the best
+    claim-guest/       move a guest's scores to the account they sign in to
     versus/            open, join and start 1v1 matches
 public/
   icons/               192/512 px and maskable app icons
@@ -276,6 +283,7 @@ src/
     SoundbotPanel.tsx  voice picker
     AccountPanel.tsx   sign in, username, sign out, delete account
     LeaderboardPanel.tsx  top 5 per mode
+    NamePanel.tsx      asks a guest for a leaderboard name
     AuthCallback.tsx   finishes Google sign-in
     ShareButton.tsx    share sheet on phones, copy link elsewhere
   lib/
@@ -283,7 +291,8 @@ src/
     colors.ts          the nine inks
     trial.ts           rounds and result stats
     supabase.ts        Supabase client (off when .env is missing)
-    auth.ts            sign-in state, username, account deletion
+    auth.ts            sign-in state, guests, username, account deletion
+    guestName.ts       remembers that a guest was asked for a name
     turnstile.ts       invisible bot check
     ranked.ts          start-run / finish-run calls
     versus.ts          versus calls, live updates and invite links

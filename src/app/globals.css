@@ -1613,7 +1613,8 @@ html[data-sound="known"] .gate {
   margin: 0;
 }
 
-.account-copy a {
+.account-copy a,
+.account-form a {
   color: inherit;
 }
 

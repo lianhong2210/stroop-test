@@ -21,7 +21,7 @@ export const CONTACT_EMAIL = "";
  */
 export const PAGE_UPDATED = {
   home: "2026-11-19",
-  howToPlay: "2026-11-19",
+  howToPlay: "2026-12-23",
   privacy: "2026-12-23",
   terms: "2026-12-23",
 } as const;

@@ -22,7 +22,8 @@ export function AccountPanel({ auth, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const current = auth.status === "signed-in" ? (auth.profile?.username ?? "") : "";
+  const guest = auth.status === "guest";
+  const current = auth.profile?.username ?? "";
   const [name, setName] = useState(current);
   const [lastCurrent, setLastCurrent] = useState(current);
   // The profile can arrive after the form opens: follow it until edited.
@@ -37,7 +38,7 @@ export function AccountPanel({ auth, onClose }: Props) {
   const [google, setGoogle] = useState<"loading" | "ready" | "failed">(() =>
     googleButtonConfigured() ? "loading" : "failed",
   );
-  const signedOut = auth.status === "signed-out";
+  const signedOut = auth.status === "signed-out" || guest;
   useEffect(() => {
     const el = googleRef.current;
     if (!signedOut || !el) return;
@@ -84,7 +85,9 @@ export function AccountPanel({ auth, onClose }: Props) {
   const remove = async () => {
     if (
       !window.confirm(
-        "Delete your account? Your username and leaderboard scores are removed for good. Progress saved on this device stays.",
+        guest
+          ? "Remove your name and scores from the leaderboard for good? Progress saved on this device stays."
+          : "Delete your account? Your username and leaderboard scores are removed for good. Progress saved on this device stays.",
       )
     ) {
       return;
@@ -112,7 +115,9 @@ export function AccountPanel({ auth, onClose }: Props) {
             <p className="paper-meta">
               {auth.status === "signed-in"
                 ? `Signed in as ${auth.user.email ?? "a Google account"}. Only you see this.`
-                : "Sign in to put your scores on the leaderboard."}
+                : guest
+                  ? "Playing as a guest on this device."
+                  : "Sign in to keep your scores and progress."}
             </p>
           </div>
           <button className="modal-close" onClick={onClose}>
@@ -122,7 +127,7 @@ export function AccountPanel({ auth, onClose }: Props) {
 
         <hr />
 
-        {auth.status === "signed-in" ? (
+        {auth.user && (
           <>
             <form className="account-form" onSubmit={save}>
               <label htmlFor="username">Name on the leaderboard</label>
@@ -156,30 +161,33 @@ export function AccountPanel({ auth, onClose }: Props) {
             {error && <p className="warn">{error}</p>}
 
             <hr />
-
-            <div className="paper-actions">
-              <button className="act" onClick={() => void signOut()} disabled={busy}>
-                Sign out
-              </button>
-              <button
-                className="act act-quiet act-danger"
-                onClick={() => void remove()}
-                disabled={busy}
-              >
-                Delete account
-              </button>
-            </div>
           </>
+        )}
+
+        {auth.status === "signed-in" ? (
+          <div className="paper-actions">
+            <button className="act" onClick={() => void signOut()} disabled={busy}>
+              Sign out
+            </button>
+            <button
+              className="act act-quiet act-danger"
+              onClick={() => void remove()}
+              disabled={busy}
+            >
+              Delete account
+            </button>
+          </div>
         ) : (
           <>
             <p className="account-copy">
-              Playing doesn&apos;t need an account. Signing in with Google
-              ties your best scores to a name of your choosing, so they can
-              appear on the leaderboard. Your email is never shown.{" "}
+              {guest
+                ? "Your scores are tied to this browser. Sign in with Google to move them to an account, so they follow you to other devices."
+                : "Playing doesn't need an account, and your runs still reach the leaderboard. Sign in with Google to keep your scores and progress on every device."}{" "}
+              Your email is never shown.{" "}
               <Link href="/privacy">Privacy</Link> ·{" "}
               <Link href="/terms">Terms</Link>
             </p>
-            {error && <p className="warn">{error}</p>}
+            {error && !guest && <p className="warn">{error}</p>}
             <div className="paper-actions google-actions">
               {google !== "failed" && (
                 <div ref={googleRef} className="google-btn" />
@@ -199,6 +207,15 @@ export function AccountPanel({ auth, onClose }: Props) {
                   onClick={() => void run(signInWithGoogle)}
                 >
                   Sign in with Google
+                </button>
+              )}
+              {guest && (
+                <button
+                  className="act act-quiet act-danger"
+                  onClick={() => void remove()}
+                  disabled={busy}
+                >
+                  Remove my scores
                 </button>
               )}
             </div>

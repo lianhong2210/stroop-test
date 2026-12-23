@@ -15,7 +15,6 @@ interface Props {
   modes: DifficultyId[];
   initialMode: DifficultyId;
   auth: AuthState;
-  onOpenAccount: () => void;
   onClose: () => void;
 }
 
@@ -46,14 +45,13 @@ export function LeaderboardPanel({
   modes,
   initialMode,
   auth,
-  onOpenAccount,
   onClose,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState(initialMode);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const userId = auth.status === "signed-in" ? auth.user.id : null;
+  const userId = auth.user?.id ?? null;
   const key = `${mode}:${userId}`;
   // Switching tab (or account) starts a fresh load.
   if (loadedFor !== key) {
@@ -168,17 +166,12 @@ export function LeaderboardPanel({
         <hr />
 
         <div className="paper-actions">
-          {auth.status === "signed-in" ? (
-            <span className="lb-foot">
-              {load.state === "ready" && load.board.total > 0
-                ? `${load.board.total} ranked ${load.board.total === 1 ? "subject" : "subjects"}.`
-                : ""}
-            </span>
-          ) : (
-            <button className="act" onClick={onOpenAccount}>
-              Sign in to be ranked →
-            </button>
-          )}
+          <span className="lb-foot">
+            {load.state === "ready" && load.board.total > 0
+              ? `${load.board.total} ranked ${load.board.total === 1 ? "subject" : "subjects"}.`
+              : ""}
+            {auth.status === "signed-out" && " Finish a run to join them."}
+          </span>
           <button className="act act-quiet" onClick={onClose}>
             Done
           </button>

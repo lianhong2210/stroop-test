@@ -99,7 +99,10 @@ Deno.serve(async (req) => {
       }
       const ip = clientIp(req);
       const seatToken = hex(crypto.getRandomValues(new Uint8Array(32)));
-      const user = await requireUser(req, admin);
+      // Someone with a guest session (guests on the leaderboard) is still a
+      // guest here: they can't host, and they join under a nickname.
+      const session = await requireUser(req, admin);
+      const user = session?.is_anonymous ? null : session;
 
       if (action === "create") {
         if (!user) return json({ error: "sign in to host a match" }, 401);

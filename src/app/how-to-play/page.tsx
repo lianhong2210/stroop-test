@@ -23,7 +23,7 @@ const MODES = Object.values(DIFFICULTIES).filter((d) => !d.hidden);
 const FAQ: { q: string; a: string }[] = [
   {
     q: "Is Stroop free?",
-    a: "Yes. It's free to play in your browser, with no download and no ads. You don't need an account unless you want your scores on the leaderboard.",
+    a: "Yes. It's free to play in your browser, with no download and no ads. You don't need an account, not even for the leaderboard.",
   },
   {
     q: "Can I play on my phone?",
@@ -43,7 +43,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "How do I get on the leaderboard?",
-    a: "Sign in with Google from the menu. Every run you play while signed in is checked by the server, and your best score in each mode counts. The board shows the top five per mode.",
+    a: "Just play. Every run is checked by the server, and your best score in each mode counts. After your first score you can choose the name to show. Sign in with Google to keep your scores on every device. The board shows the top five per mode.",
   },
 ];
 
@@ -152,9 +152,11 @@ export default function HowToPlayPage() {
           better. Your progress is saved in your browser as you play.
         </p>
         <p>
-          Sign in with Google to put your runs on the leaderboard, which shows
-          the top five players in each mode. Every ranked run is checked by
-          the server, so scores have to be played, not typed in.
+          Your runs go on the leaderboard, which shows the top five players in
+          each mode. You don&apos;t need an account: after your first score you
+          can pick a name. Sign in with Google to keep your scores on every
+          device. Every ranked run is checked by the server, so scores have to
+          be played, not typed in.
         </p>
 
         <h2>Tips for a better score</h2>

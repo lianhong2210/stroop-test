@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.versus]
 verify_jwt = false
+
+[functions.claim-guest]
+verify_jwt = false

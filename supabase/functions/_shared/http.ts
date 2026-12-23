@@ -26,7 +26,8 @@ export function adminClient(): SupabaseClient {
 }
 
 /**
- * The signed-in player making the request, checked against Supabase Auth.
+ * The player making the request, checked against Supabase Auth: signed in, or
+ * a guest (`is_anonymous`).
  * (Gateway JWT verification is off for these functions; see config.toml.)
  */
 export async function requireUser(

@@ -34,14 +34,22 @@ export default function PrivacyPage() {
         <h2>Playing without an account</h2>
         <p>
           You can play without signing in. Your settings, unlocked modes and
-          best scores are saved only in your own browser (local storage). They
-          are not sent to us, and clearing your browser data erases them.
+          personal bests are then saved only in your own browser (local
+          storage), and clearing your browser data erases them.
+        </p>
+        <p>
+          Your runs still count for the leaderboard. When you start your first
+          run, the game creates a guest record with a random username and no
+          email address or real name. It stores the same things about your runs
+          as for an account: see the list below. After your first score you can
+          choose the name that is shown, or keep the random one. If you later
+          sign in with Google, your guest scores move to your account.
         </p>
 
         <h2>Signing in with Google</h2>
         <p>
-          Signing in is optional and only needed to put scores on the
-          leaderboard or to host a versus match. Google&apos;s sign-in button is loaded from Google only
+          Signing in is optional. It keeps your scores and progress on every
+          device you use, and is needed to host a versus match. Google&apos;s sign-in button is loaded from Google only
           when you open the sign-in form. When you sign in, Google shares your
           email address, name and profile picture with the game&apos;s sign-in
           service. These are stored as your account record so you can stay
@@ -54,24 +62,27 @@ export default function PrivacyPage() {
           time.
         </p>
 
-        <h2>What is stored for your account</h2>
+        <h2>What is stored for your account or guest record</h2>
         <ul>
-          <li>Your account record from Google sign-in, as described above.</li>
+          <li>
+            Your account record from Google sign-in, or a guest record without
+            any of those details, as described above.
+          </li>
           <li>Your username.</li>
           <li>
-            Runs you play while signed in: the mode, your answers and their
+            Runs you play: the mode, your answers and their
             timing, and your score. These are used to check that scores are
             genuine: an automatic check looks at how human the timing is, and
             a top score that looks unusual may be held until someone reviews
             it by hand.
           </li>
           <li>
-            If your account is barred from ranked play for breaking the fair
+            If you are barred from ranked play for breaking the fair
             play rules, a note of that and the reason.
           </li>
           <li>Your best score and average reaction time for each mode.</li>
           <li>
-            Your unlocked modes and personal bests, so they follow you to other
+            If you sign in: your unlocked modes and personal bests, so they follow you to other
             devices. The first time you sign in, the progress you made as a
             guest on that device is copied to your account.
           </li>
@@ -101,7 +112,8 @@ export default function PrivacyPage() {
         <h2>Bot check</h2>
         <p>
           When you start a run that can count for the leaderboard, or open or
-          join a versus match, Cloudflare Turnstile checks in the background that you are not a bot. Cloudflare
+          join a versus match, Cloudflare Turnstile checks in the background that you are not a bot.
+          It loads once you are past the opening sound screen. Cloudflare
           processes technical information about your browser and connection to
           do this. There is no puzzle to solve.
         </p>
@@ -124,15 +136,19 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          The game has no ads, no analytics and no tracking cookies. Signing in
-          keeps a session token in your browser so you stay signed in.
+          The game has no ads, no analytics and no tracking cookies. Signing in,
+          or playing as a guest, keeps a session token in your browser so the
+          game knows which scores are yours.
         </p>
 
         <h2>Deleting your data</h2>
         <p>
           Your account data is kept until you delete it. Choose{" "}
           <em>Delete account</em> in the game&apos;s account menu to remove your
-          account, username, runs and scores permanently.
+          account, username, runs and scores permanently. Guests have{" "}
+          <em>Remove my scores</em> in the same place, under <em>Guest</em>. It
+          needs the browser you played in: once its data is cleared, the game
+          can no longer tell which scores were yours.
           {CONTACT_EMAIL && (
             <>
               {" "}

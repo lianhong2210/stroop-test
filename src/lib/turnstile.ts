@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Cloudflare Turnstile, loaded only for signed-in players and people opening
- * a versus invite (the check runs when a ranked run starts or a match is
+ * Cloudflare Turnstile, loaded once a player gets past the sound screen or
+ * opens a versus invite (it's needed when a ranked run starts or a match is
  * opened or joined, as the privacy page says). The widget is created
  * once and kept warm: it fetches a token in the background, we spend it on
  * start-run, and it immediately fetches the next one.
