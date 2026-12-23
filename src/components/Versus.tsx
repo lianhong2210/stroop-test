@@ -2,13 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuthState } from "@/lib/auth";
-import { DIFFICULTIES, type Difficulty } from "@/lib/difficulty";
+import { DIFFICULTIES } from "@/lib/difficulty";
 import { isUnlocked, type Progress } from "@/lib/progress";
-import { COUNTDOWN_MS } from "@/lib/ranked";
 import type { Settings } from "@/lib/settings";
 import { primeAudio, sfx } from "@/lib/sfx";
 import { SITE_TITLE } from "@/lib/site";
-import type { GameResult, RoundRecord } from "@/lib/trial";
 import { warmTurnstile } from "@/lib/turnstile";
 import {
   createMatch,
@@ -27,7 +25,7 @@ import {
   type VersusMode,
   type VersusPlayer,
 } from "@/lib/versus";
-import { Game } from "./Game";
+import { VersusGame } from "./VersusGame";
 
 interface Props {
   /** Invite code from the link, or null to host. */
@@ -40,11 +38,6 @@ interface Props {
   onPlaying: (playing: boolean) => void;
   onExit: () => void;
 }
-
-/** The solo modes without a pass mark: here you only have to beat the other player. */
-const VERSUS_DIFFICULTIES = Object.fromEntries(
-  VERSUS_MODES.map((id) => [id, { ...DIFFICULTIES[id], goal: null }]),
-) as Record<VersusMode, Difficulty>;
 
 const Cursor = () => (
   <span className="loading-cursor" aria-hidden>
@@ -104,13 +97,17 @@ function Host({
       <article className="paper report">
         <h2>Versus</h2>
         <p className="paper-meta">
-          Two subjects. The same words at the same moment. One result.
+          Two minutes. One question at a time. The first correct answer takes
+          the point.
         </p>
         <hr />
         {signedIn ? (
           <fieldset className="choices" disabled={busy}>
             <legend className="sr-only">Mode</legend>
-            {VERSUS_MODES.map((id) => {
+            {VERSUS_MODES.filter(
+              // A hidden mode stays a secret until it's unlocked.
+              (id) => !DIFFICULTIES[id].hidden || isUnlocked(progress, id),
+            ).map((id) => {
               const d = DIFFICULTIES[id];
               const open = isUnlocked(progress, id);
               return (
@@ -125,7 +122,7 @@ function Host({
                   <span className="choice-name">{d.label}</span>
                   <span className="choice-tag">
                     {open
-                      ? `${d.options} colours · ${d.rounds} rounds · ${d.roundMs / 1000}s each`
+                      ? `${d.options} colours · ${d.roundMs / 1000}s a question${d.shuffleButtons ? " · the buttons move and lie" : ""}`
                       : "locked: pass the mode before it first"}
                   </span>
                 </label>
@@ -214,8 +211,10 @@ function Join({
           <p className="paper-meta">Match {code}</p>
           <hr />
           <p className="account-copy">
-            Name the colour of the ink, not the word. You both get the same
-            words at the same moment. Most correct wins, then the faster.
+            Name the colour of the ink, not the word. You both see the same
+            question, and the first correct answer takes the point. Answer
+            wrong and you&apos;re locked out until the next one. Two minutes,
+            most points wins.
           </p>
           <hr />
           {!valid ? (
@@ -287,81 +286,40 @@ function Match({
   onExit,
 }: Props & { seat: Seat }) {
   const v = useVersusMatch(seat);
-  const { match, start, finish, progress, leave } = v;
-  /** Round this tab is playing right now, and the last one it handed in. */
-  const [playing, setPlaying] = useState<number | null>(null);
-  const [handedIn, setHandedIn] = useState(0);
+  const { match, leave } = v;
   const [pressed, setPressed] = useState(-1);
 
   const me = match?.players.find((p) => p.seat === match.seat);
   const rival = match?.players.find((p) => p.seat !== match.seat);
   const round = match?.round ?? 0;
 
-  // The round has a start time: wait for it, then count down.
-  const pending =
-    match?.status === "playing" &&
-    start?.round === round &&
-    me?.outcome === null &&
-    handedIn < round;
-  const startAt = start?.at ?? 0;
-  // Reloading mid-game would let a player see the words and start over.
-  const reloaded = start?.reloaded ?? false;
-  useEffect(() => {
-    if (!pending) return;
-    const t = setTimeout(
-      () => {
-        if (reloaded) {
-          setHandedIn(round);
-          void finish(round, null);
-        } else {
-          setPlaying(round);
-        }
-      },
-      Math.max(0, startAt - performance.now() - COUNTDOWN_MS),
-    );
-    return () => clearTimeout(t);
-  }, [pending, round, startAt, reloaded, finish]);
-
-  const inGame = playing !== null && handedIn < playing;
+  const inGame = match?.status === "playing" && !v.gone;
   useEffect(() => {
     onPlaying(inGame);
     return () => onPlaying(false);
   }, [inGame, onPlaying]);
-
-  const done = (records: RoundRecord[] | null) => {
-    if (playing === null) return;
-    setHandedIn(playing);
-    void finish(playing, records);
-  };
+  const wasPlaying = useRef(false);
+  useEffect(() => {
+    if (wasPlaying.current && !inGame) sfx.end();
+    wasPlaying.current = inGame;
+  }, [inGame]);
 
   const quit = () => {
     void leave();
     onExit();
   };
 
-  if (inGame && match) {
-    const live = v.rival?.round === playing ? v.rival : null;
-    const total = DIFFICULTIES[match.mode].rounds ?? 0;
+  if (inGame) {
     return (
-      <Game
-        key={playing}
-        difficulty={VERSUS_DIFFICULTIES[match.mode]}
+      <VersusGame
+        key={round}
+        match={match}
+        offset={v.offset}
         settings={settings}
         voices={voices}
-        ranked={null}
-        seed={match.seed ?? undefined}
-        startAt={startAt}
-        onProgress={(records) => progress(playing, records)}
-        onFinish={(r: GameResult) => done(r.records)}
-        onAbort={() => done(null)}
-        rival={
-          <Rival
-            player={rival}
-            answered={live?.answered ?? 0}
-            correct={live?.correct ?? 0}
-            total={total}
-          />
-        }
+        onBuzz={(q, pick, rt) => v.buzz(round, q, pick, rt)}
+        onDue={() => void v.refresh()}
+        onQuit={() => void v.quit(round)}
       />
     );
   }
@@ -407,29 +365,9 @@ function Match({
     </p>
   );
 
-  if (match.status === "playing") {
-    return (
-      <Sheet title={me.outcome || handedIn >= round ? "Tape submitted" : "Get ready"} onMenu={quit}>
-        <p className="account-copy" role="status">
-          {me.outcome || handedIn >= round ? (
-            <>
-              Waiting for {rival?.name ?? "your rival"} to finish
-              <Cursor />
-            </>
-          ) : (
-            "Both subjects are in place. Starting now."
-          )}
-        </p>
-        {error}
-      </Sheet>
-    );
-  }
-
   if (match.status === "finished") {
     const winner = winnerOf(match.players);
     const won = winner === me.seat;
-    const counted = match.players.some((p) => p.outcome === "scored");
-    const total = DIFFICULTIES[match.mode].rounds;
     return (
       <div className="results versus">
         <article className="paper report">
@@ -439,13 +377,14 @@ function Match({
             {round > 1 && ` · game ${round}`}
           </p>
           <div className={`stamp ${won ? "stamp-good" : ""}`} role="status">
-            {!counted ? "NO RESULT" : winner === 0 ? "DRAW" : won ? "YOU WIN" : "YOU LOSE"}
+            {winner === 0 ? "DRAW" : won ? "YOU WIN" : "YOU LOSE"}
           </div>
           <table className="lb-table versus-table">
             <thead>
               <tr>
                 <th>Subject</th>
-                <th className="lb-score">Correct</th>
+                <th className="lb-score">Points</th>
+                <th className="lb-score">Wrong</th>
                 <th className="lb-rt">Avg reaction</th>
               </tr>
             </thead>
@@ -456,21 +395,11 @@ function Match({
                     {p.name}
                     <Tags player={p} me={p.seat === me.seat} />
                   </td>
-                  {p.outcome === "scored" ? (
-                    <>
-                      <td className="lb-score">
-                        {p.score}
-                        <small>/{total}</small>
-                      </td>
-                      <td className="lb-rt">
-                        {p.score ? `${p.avgRtMs} ms` : "n/a"}
-                      </td>
-                    </>
-                  ) : (
-                    <td className="lb-score" colSpan={2}>
-                      {p.outcome === "rejected" ? "not counted" : "did not finish"}
-                    </td>
-                  )}
+                  <td className="lb-score">{p.score}</td>
+                  <td className="lb-score">{p.wrong}</td>
+                  <td className="lb-rt">
+                    {p.avgRtMs === null ? "n/a" : `${p.avgRtMs} ms`}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -599,33 +528,8 @@ function Sheet({
 }
 
 function Tags({ player, me }: { player: VersusPlayer; me: boolean }) {
-  const tags = [me && "you", player.guest && "guest"].filter(Boolean);
+  const tags = [me && "you", player.guest && "guest", player.gaveUp && "gave up"].filter(Boolean);
   return tags.length ? <span className="lb-you"> ({tags.join(", ")})</span> : null;
-}
-
-/** The opponent, inside the viewfinder. */
-function Rival({
-  player,
-  answered,
-  correct,
-  total,
-}: {
-  player: VersusPlayer | undefined;
-  answered: number;
-  correct: number;
-  total: number;
-}) {
-  const out = player?.left || player?.outcome === "forfeit";
-  const finished = player?.outcome === "scored" || answered >= total;
-  return (
-    <div className="vf-rival">
-      <span className="vf-rival-name">vs {player?.name ?? "rival"}</span>
-      <span className="vf-rival-bar" aria-hidden>
-        <span style={{ transform: `scaleX(${finished ? 1 : answered / total})` }} />
-      </span>
-      <span>{out ? "gave up" : finished ? "finished" : `${correct} correct`}</span>
-    </div>
-  );
 }
 
 function Invite({ code }: { code: string }) {
@@ -637,7 +541,7 @@ function Invite({ code }: { code: string }) {
   const send = async () => {
     const data = {
       title: SITE_TITLE,
-      text: "I challenge you. Name the ink, not the word.",
+      text: "I challenge you. Name the ink, not the word. First answer wins.",
       url,
     };
     if (typeof navigator.share === "function" && navigator.canShare?.(data) !== false) {

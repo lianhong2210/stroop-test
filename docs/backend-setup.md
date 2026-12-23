@@ -267,12 +267,12 @@ supabase secrets list
 ### 6.5 Versus mode
 Versus needs no new keys and nothing in Cloudflare or Google. In this order:
 
-1. Run `supabase db push --remote`. It adds the `versus_matches`, `versus_players` and `versus_attempts` tables.
+1. Run `supabase db push --remote`. It creates the versus tables and the functions players call during a match.
 2. Deploy the `versus` function (6.4).
 3. In the dashboard, open **Realtime → Settings**. Check that Realtime is on and that **Allow public access** is **on** (the default). Guests have no login, so they can't use private channels. Each match uses a random channel name that only its two players are told, and nothing sent there can change a result.
 4. Deploy the website last, so the **Versus** button never appears before the server is ready.
 
-If Realtime is off, matches still work, but the opponent's progress doesn't show while you play.
+If Realtime is off, matches still work, but you see the other player's answers up to a second late.
 
 ---
 

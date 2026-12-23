@@ -10,7 +10,6 @@ import {
 import { errorText } from "./ranked";
 import { SITE_URL } from "./site";
 import { getSupabase } from "./supabase";
-import type { RoundRecord } from "./trial";
 import { takeTurnstileToken } from "./turnstile";
 
 export {
@@ -25,6 +24,7 @@ export {
 
 type Reply<T> = { ok: true; data: T } | { ok: false; error: string; gone: boolean };
 
+/** Ask the `versus` Edge Function: opening, joining and starting. */
 async function call<T>(body: Record<string, unknown>): Promise<Reply<T>> {
   const sb = getSupabase();
   if (!sb) return { ok: false, error: "versus isn't set up on this site", gone: false };
@@ -34,6 +34,22 @@ async function call<T>(body: Record<string, unknown>): Promise<Reply<T>> {
     return { ok: false, error: await errorText(error), gone: status === 404 };
   }
   return { ok: true, data };
+}
+
+/**
+ * Straight to the database, skipping the Edge Function: in a race for the
+ * first answer the shorter trip matters. Null data means an unknown seat.
+ */
+async function direct(
+  fn: "versus_sync" | "versus_buzz" | "versus_quit" | "versus_leave",
+  args: Record<string, unknown>,
+): Promise<Reply<VersusMatch>> {
+  const sb = getSupabase();
+  if (!sb) return { ok: false, error: "versus isn't set up on this site", gone: false };
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) return { ok: false, error: error.message || "network error", gone: false };
+  if (!data) return { ok: false, error: "this match is over", gone: true };
+  return { ok: true, data: data as VersusMatch };
 }
 
 /* ---------- this tab's seat ---------- */
@@ -126,32 +142,19 @@ export const joinMatch = (code: string, nickname: string | null) =>
 
 /* ---------- a match in progress ---------- */
 
-export interface RivalProgress {
-  round: number;
-  answered: number;
-  correct: number;
-}
-
 /** How often to ask the server, as a fallback for live messages. */
+const POLL_PLAYING_MS = 1000;
 const POLL_LIVE_MS = 5000;
 const POLL_ALONE_MS = 2000;
-const FINISH_TRIES = 4;
 
 /**
  * Follow a match. The server's copy is the truth. The live channel only says
- * "something changed" and carries the opponent's progress for display, so a
- * dropped or forged message can't change a result.
+ * "something changed", so a dropped or forged message can't change a result.
  */
 export function useVersusMatch(seat: Seat) {
   const [match, setMatch] = useState<VersusMatch | null>(null);
-  /** performance.now() time of the current round's first word. */
-  const [start, setStart] = useState<{
-    round: number;
-    at: number;
-    /** This page opened with the round already under way, so its words may have been seen. */
-    reloaded: boolean;
-  } | null>(null);
-  const [rival, setRival] = useState<RivalProgress | null>(null);
+  /** Server clock minus performance.now(), from the quickest reply so far. */
+  const [clock, setClock] = useState<{ offset: number; rtt: number } | null>(null);
   const [gone, setGone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
@@ -166,15 +169,11 @@ export function useVersusMatch(seat: Seat) {
     };
   }, []);
 
-  const send = useCallback((event: string, payload: Record<string, unknown> = {}) => {
-    if (isLive.current) void channel.current?.send({ type: "broadcast", event, payload });
-  }, []);
-
-  /** Run an action and take the state it returns. False if it didn't get through. */
+  /** Run a request and take the state it returns. False if it didn't get through. */
   const act = useCallback(
-    async (body: Record<string, unknown>): Promise<boolean> => {
+    async (request: () => Promise<Reply<VersusMatch>>): Promise<boolean> => {
       const t0 = performance.now();
-      const r = await call<VersusMatch>({ ...body, seatToken: seat.token });
+      const r = await request();
       const t1 = performance.now();
       if (!alive.current) return r.ok;
       if (!r.ok) {
@@ -184,38 +183,40 @@ export function useVersusMatch(seat: Seat) {
       }
       setError(null);
       const m = r.data;
+      const rtt = t1 - t0;
+      setClock((c) => (c && c.rtt <= rtt ? c : { offset: m.at - (t0 + t1) / 2, rtt }));
       // Replies can arrive out of order: never go back to an older state.
-      if (m.at < newest.current) return true;
-      const reloaded = newest.current === 0 && (m.startedMsAgo ?? 0) > 0;
-      newest.current = m.at;
-      setMatch(m);
-      const ago = m.startedMsAgo;
-      if (m.status === "playing" && ago !== null) {
-        // Kept from the first reply of a round, so the countdown never jumps.
-        setStart((s) =>
-          s?.round === m.round
-            ? s
-            : { round: m.round, at: (t0 + t1) / 2 - ago, reloaded },
-        );
+      if (m.at >= newest.current) {
+        newest.current = m.at;
+        setMatch(m);
       }
       return true;
     },
-    [seat.token],
+    [],
   );
 
-  const refresh = useCallback(() => act({ action: "sync" }), [act]);
+  const tellRival = useCallback(() => {
+    if (isLive.current) {
+      void channel.current?.send({ type: "broadcast", event: "changed", payload: {} });
+    }
+  }, []);
+
+  const p_token = seat.token;
+  const refresh = useCallback(
+    () => act(() => direct("versus_sync", { p_token })),
+    [act, p_token],
+  );
 
   const status = match?.status;
   const over = gone || status === "closed";
+  const pollMs =
+    status === "playing" ? POLL_PLAYING_MS : live ? POLL_LIVE_MS : POLL_ALONE_MS;
   useEffect(() => {
     if (over) return;
     const first = setTimeout(() => void refresh());
-    const poll = setInterval(
-      () => {
-        if (!document.hidden) void refresh();
-      },
-      live ? POLL_LIVE_MS : POLL_ALONE_MS,
-    );
+    const poll = setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, pollMs);
     const onShow = () => {
       if (!document.hidden) void refresh();
     };
@@ -225,7 +226,7 @@ export function useVersusMatch(seat: Seat) {
       clearInterval(poll);
       document.removeEventListener("visibilitychange", onShow);
     };
-  }, [over, live, refresh]);
+  }, [over, pollMs, refresh]);
 
   const topic = match?.topic;
   useEffect(() => {
@@ -234,21 +235,11 @@ export function useVersusMatch(seat: Seat) {
     const ch = sb
       .channel(`versus:${topic}`, { config: { broadcast: { self: false } } })
       .on("broadcast", { event: "changed" }, () => void refresh())
-      .on("broadcast", { event: "progress" }, ({ payload }) => {
-        const p = payload as Partial<RivalProgress> | undefined;
-        if (
-          Number.isInteger(p?.round) &&
-          Number.isInteger(p?.answered) &&
-          Number.isInteger(p?.correct)
-        ) {
-          setRival(p as RivalProgress);
-        }
-      })
       .subscribe((s) => {
         isLive.current = s === "SUBSCRIBED";
         setLive(isLive.current);
         // Tells a waiting host that their friend has arrived.
-        if (isLive.current) send("changed");
+        tellRival();
       });
     channel.current = ch;
     return () => {
@@ -256,49 +247,60 @@ export function useVersusMatch(seat: Seat) {
       channel.current = null;
       void sb.removeChannel(ch);
     };
-  }, [topic, over, refresh, send]);
+  }, [topic, over, refresh, tellRival]);
 
   const ready = useCallback(
     async (round: number) => {
-      const ok = await act({ action: "ready", round });
-      if (ok) send("changed");
+      const ok = await act(() =>
+        call<VersusMatch>({ action: "ready", round, seatToken: p_token }),
+      );
+      if (ok) tellRival();
       return ok;
     },
-    [act, send],
+    [act, tellRival, p_token],
   );
 
-  /** Hand in a round; `records` null means giving up. Retries, then lets the deadline decide. */
-  const finish = useCallback(
-    async (round: number, records: RoundRecord[] | null) => {
-      const body = records
-        ? { answers: records.map((r) => ({ p: r.picked, t: Math.round(r.rt) })) }
-        : { forfeit: true };
-      for (let i = 0; i < FINISH_TRIES && alive.current; i++) {
-        if (await act({ action: "finish", round, ...body })) {
-          send("changed");
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
+  const buzz = useCallback(
+    async (round: number, q: number, pick: string, rtMs: number) => {
+      const ok = await act(() =>
+        direct("versus_buzz", {
+          p_token,
+          p_round: round,
+          p_q: q,
+          p_pick: pick,
+          p_rt_ms: rtMs,
+        }),
+      );
+      if (ok) tellRival();
+      return ok;
+    },
+    [act, tellRival, p_token],
+  );
+
+  const quit = useCallback(
+    async (round: number) => {
+      if (await act(() => direct("versus_quit", { p_token, p_round: round }))) {
+        tellRival();
       }
     },
-    [act, send],
-  );
-
-  const progress = useCallback(
-    (round: number, records: RoundRecord[]) =>
-      send("progress", {
-        round,
-        answered: records.length,
-        correct: records.filter((r) => r.outcome === "correct").length,
-      }),
-    [send],
+    [act, tellRival, p_token],
   );
 
   const leave = useCallback(async () => {
     forgetSeat();
     // The opponent finds out on their next sync.
-    await call({ action: "leave", seatToken: seat.token });
-  }, [seat.token]);
+    await direct("versus_leave", { p_token });
+  }, [p_token]);
 
-  return { match, start, rival, gone: over, error, ready, finish, progress, leave };
+  return {
+    match,
+    offset: clock?.offset ?? 0,
+    gone: over,
+    error,
+    refresh,
+    ready,
+    buzz,
+    quit,
+    leave,
+  };
 }

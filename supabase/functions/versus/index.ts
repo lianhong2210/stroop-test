@@ -1,26 +1,27 @@
-// versus: private 1v1 matches by invite link.
+// versus: opens private 1v1 matches and starts their games.
 //
 // POST { action, ... } → 200 match (VersusMatch), or 4xx/5xx { error }
 //
 //   create { mode, token }              signed-in host; also returns seatToken
 //   join   { code, nickname?, token }   friend, signed in or guest; also seatToken
-//   sync   { seatToken }                current state; also marks the player present
-//   ready  { seatToken, round }         starts the round once both are ready
-//   finish { seatToken, round, answers } or { …, forfeit: true }
-//   leave  { seatToken }
+//   ready  { seatToken, round }         starts the game once both are ready
 //
 // `token` is a Turnstile token: creating and joining pass the bot check. After
 // that the random seat token proves who is asking, so guests need no account.
-// Scores come from replaying the answers (checkRun), as in finish-run, but
-// never reach the leaderboard: both players share a seed.
+//
+// Everything during a game (answers, state, giving up) goes straight to the
+// database functions in the versus migration, because the first correct answer
+// wins. This function makes the questions: the database keeps them, and hands
+// out only the current one, so nobody can look ahead.
 import { adminClient, corsHeaders, json, readJson, requireUser } from "../_shared/http.ts";
-import { checkRun, PAUSE_AFTER_MISS_MS, RULES } from "../_shared/stroop.ts";
+import { makeRound, paletteFor, RULES, type RoundSpec } from "../_shared/stroop.ts";
 import { clientIp, verifyTurnstile } from "../_shared/turnstile.ts";
 import {
   isVersusMode,
   nicknameProblem,
   normalizeCode,
   randomCode,
+  VERSUS_TOTAL_MS,
   type VersusMatch,
   type VersusMode,
 } from "../_shared/versus.ts";
@@ -29,10 +30,10 @@ import {
 const MATCHES_PER_HOUR = 30;
 /** Joins per IP per hour, wrong codes included, so codes can't be guessed. */
 const JOINS_PER_HOUR = 40;
-/** From both being ready to the first word: time to hear about it, then 3·2·1. */
+/** From both being ready to the first question: time to hear about it, then 3·2·1. */
 const LEAD_MS = 5500;
-/** Extra time after the longest possible run before a silent player forfeits. */
-const GRACE_MS = 15_000;
+/** More than two minutes can hold: each takes 1.3 s of pause plus an answer. */
+const QUESTIONS = 120;
 
 const ERRORS: Record<string, [string, number]> = {
   banned: ["hosting is off for this account", 403],
@@ -44,17 +45,20 @@ const ERRORS: Record<string, [string, number]> = {
 
 type Snapshot = VersusMatch & { error?: string };
 
-function runMs(mode: VersusMode): number {
-  const r = RULES[mode];
-  return (r.rounds ?? 0) * (r.roundMs + PAUSE_AFTER_MISS_MS) + GRACE_MS;
+/** Real randomness rather than a seed: nothing has to be replayed. */
+const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+
+function makeQuestions(mode: VersusMode): RoundSpec[] {
+  const rules = RULES[mode];
+  const palette = paletteFor(rules.options);
+  const opts = { shuffle: rules.shuffleButtons, mislabel: rules.mislabelButtons };
+  const out: RoundSpec[] = [];
+  while (out.length < QUESTIONS) out.push(makeRound(palette, out.at(-1) ?? null, opts, random));
+  return out;
 }
 
 const hex = (b: ArrayBuffer | Uint8Array) =>
   Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
-
-async function sha256(text: string): Promise<string> {
-  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-}
 
 /** Keyed hash, so stored values can't be turned back into addresses. */
 async function hashIp(ip: string): Promise<string> {
@@ -95,7 +99,6 @@ Deno.serve(async (req) => {
       }
       const ip = clientIp(req);
       const seatToken = hex(crypto.getRandomValues(new Uint8Array(32)));
-      const tokenHash = await sha256(seatToken);
       const user = await requireUser(req, admin);
 
       if (action === "create") {
@@ -109,7 +112,7 @@ Deno.serve(async (req) => {
             p_user: user.id,
             p_mode: mode,
             p_code: randomCode(),
-            p_token_hash: tokenHash,
+            p_token: seatToken,
             p_max: MATCHES_PER_HOUR,
           });
           if (made.error === "code_taken") continue;
@@ -137,7 +140,7 @@ Deno.serve(async (req) => {
         p_code: code,
         p_user: user?.id ?? null,
         p_name: user ? null : nickname,
-        p_token_hash: tokenHash,
+        p_token: seatToken,
       });
       return joined.error ? refuse(joined.error) : json({ ...joined, seatToken });
     }
@@ -146,49 +149,21 @@ Deno.serve(async (req) => {
     if (typeof seatToken !== "string" || !/^[0-9a-f]{64}$/.test(seatToken)) {
       return json({ error: "bad seat" }, 400);
     }
-    const p_token_hash = await sha256(seatToken);
-
-    if (action === "leave") {
-      await rpc("versus_leave", { p_token_hash });
-      return json({ ok: true });
-    }
-
-    const match = await rpc<Snapshot | null>("versus_sync", { p_token_hash });
-    if (!match) return refuse("not_found");
-    if (action === "sync") return json(match);
-
-    const round = body?.round;
-    if (typeof round !== "number" || !Number.isInteger(round)) {
-      return json({ error: "bad round" }, 400);
-    }
-
     if (action === "ready") {
+      const round = body?.round;
+      if (typeof round !== "number" || !Number.isInteger(round)) {
+        return json({ error: "bad round" }, 400);
+      }
+      const match = await rpc<Snapshot | null>("versus_sync", { p_token: seatToken });
+      if (!match) return refuse("not_found");
       return json(
         await rpc("versus_ready", {
-          p_token_hash,
+          p_token: seatToken,
           p_round: round,
-          p_seed: crypto.getRandomValues(new Uint32Array(1))[0],
+          p_questions: makeQuestions(match.mode),
           p_lead_ms: LEAD_MS,
-          p_run_ms: runMs(match.mode),
-        }),
-      );
-    }
-
-    if (action === "finish") {
-      if (match.status !== "playing" || match.round !== round) return json(match);
-      const check =
-        body?.forfeit === true
-          ? null
-          : checkRun(match.mode, Number(match.seed), body?.answers, match.startedMsAgo ?? 0);
-      return json(
-        await rpc("versus_finish", {
-          p_token_hash,
-          p_round: round,
-          p_outcome: !check ? "forfeit" : check.ok ? "scored" : "rejected",
-          p_score: check?.ok ? check.score : null,
-          p_avg_rt_ms: check?.ok ? check.avgRtMs : null,
-          p_answers: check?.ok ? body?.answers : null,
-          p_reason: check && !check.ok ? check.reason : null,
+          p_question_ms: RULES[match.mode].roundMs,
+          p_total_ms: VERSUS_TOTAL_MS,
         }),
       );
     }

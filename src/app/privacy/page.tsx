@@ -81,8 +81,8 @@ export default function PrivacyPage() {
         <p>
           Hosting a match needs an account. Joining one from a link doesn&apos;t:
           you type a nickname, and it is shown to the person you play. For each
-          match we store the players&apos; names, answers, timing and scores so the
-          server can decide who won. Matches don&apos;t appear on the
+          match we store the players&apos; names, points, wrong answers and average
+          reaction time so the server can decide who won. Matches don&apos;t appear on the
           leaderboard. They are kept for at least a day and deleted the next
           time someone opens a new match.
         </p>
@@ -115,7 +115,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Supabase</strong> stores accounts, usernames and scores, and
-            handles sign-in. It also passes live progress between the two
+            handles sign-in. It also passes live updates between the two
             players of a versus match.
           </li>
           <li>

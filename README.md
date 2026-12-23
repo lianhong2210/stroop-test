@@ -171,15 +171,16 @@ If the bot check or the server doesn't answer within 1.5 seconds of the countdow
 
 ## Versus
 
-A private 1v1 by invite link. Both players get the same words at the same moment.
+A private 1v1 race by invite link. Both players see the same question at the same moment, and the first correct answer takes the point.
 
-- **Hosting** needs an account. Choose **Versus** on the menu, pick a mode you've unlocked (Easy, Normal or Hard) and send the link.
+- **Hosting** needs an account. Choose **Versus** on the menu, pick any mode you've unlocked (Overload included) and send the link.
 - **Joining** doesn't. A friend opens the link and types a nickname, or plays under their username if they're signed in.
-- **Winning:** most correct, then the faster average reaction time. Equal on both is a draw.
-- **Quitting** (Esc), reloading mid-game or running out of time counts as not finishing.
+- **Two minutes**, with no question count.
+- **A wrong answer** locks you out of that question; the other player can still take it. If both miss, or nobody answers in time, the next one comes up. There's no clock penalty in Overload here, because the clock is shared.
+- **Result:** total points, wrong answers and average reaction time (right and wrong answers). Most points wins, then the faster average. Giving up (Esc) loses.
 - **Separate from solo play:** matches don't touch the leaderboard, personal bests or unlocks.
 
-How it works: the `versus` Edge Function issues the seed and start time once both are ready, then replays each player's answers with the same `checkRun` as ranked runs and decides the result. Guests have no account, so each seat is proved by a random token; only its hash is stored. The live channel (Supabase Realtime) carries the opponent's progress for display and "something changed" hints. If it drops, the game asks the server every couple of seconds instead.
+How it works: once both are ready, the `versus` Edge Function makes the questions and stores them in the database, which only ever hands out the current one. Answers go straight to the `versus_buzz` database function, which locks the match so exactly one answer is first. "First" means first to reach the server, so a faster connection helps slightly. Guests have no account, so each seat is proved by a random token; only its hash is stored. The live channel (Supabase Realtime) only says "something changed". If it drops, the game still asks once a second.
 
 Limits: 30 matches per host and 40 joins per IP address an hour. Banned players can't host. Guest nicknames go through a basic word filter (`nicknameProblem` in `supabase/functions/_shared/versus.ts`).
 
@@ -216,7 +217,7 @@ npm start
 ## Built with
 
 - [Next.js 16](https://nextjs.org) (App Router), React 19 and TypeScript, exported as a static site.
-- [Supabase](https://supabase.com): Google sign-in, Postgres, three Edge Functions (Deno) for ranked runs and versus, and Realtime for live versus progress.
+- [Supabase](https://supabase.com): Google sign-in, Postgres, three Edge Functions (Deno) for ranked runs and versus, and Realtime for versus updates.
 - [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/): an invisible bot check before ranked runs and versus matches.
 - **Web Speech API** for the voice.
 - **Web Audio API** for all music and sound effects, synthesised on the fly.
@@ -239,7 +240,7 @@ supabase/
     _shared/turnstile.ts  bot check
     start-run/         bot check, then issue a seeded run
     finish-run/        replay, score and keep the best
-    versus/            create, join, start and settle 1v1 matches
+    versus/            open, join and start 1v1 matches
 public/
   icons/               192/512 px and maskable app icons
   _headers             Cloudflare headers: caching, HTTPS, hide the pages.dev copy
@@ -270,6 +271,7 @@ src/
     Game.tsx           the game loop and viewfinder
     Results.tsx        the evaluation report
     Versus.tsx         hosting, joining, lobby and versus results
+    VersusGame.tsx     the shared-question race
     SettingsPanel.tsx  settings form
     SoundbotPanel.tsx  voice picker
     AccountPanel.tsx   sign in, username, sign out, delete account

@@ -3,10 +3,12 @@
  * Edge Function (Deno). Keep it free of imports, like stroop.ts.
  */
 
-export type VersusMode = "easy" | "normal" | "hard";
+export type VersusMode = "easy" | "normal" | "hard" | "overload";
 
-/** Overload is left out: it's a hidden unlock, and an invite would give it away. */
-export const VERSUS_MODES: VersusMode[] = ["easy", "normal", "hard"];
+export const VERSUS_MODES: VersusMode[] = ["easy", "normal", "hard", "overload"];
+
+/** Every game lasts this long, however many questions that turns out to be. */
+export const VERSUS_TOTAL_MS = 120_000;
 
 export function isVersusMode(v: unknown): v is VersusMode {
   return typeof v === "string" && (VERSUS_MODES as string[]).includes(v);
@@ -41,8 +43,6 @@ export function normalizeCode(v: unknown): string | null {
 
 /* ---------- match, as sent to a player ---------- */
 
-export type Outcome = "scored" | "forfeit" | "rejected";
-
 export interface VersusPlayer {
   seat: 1 | 2;
   name: string;
@@ -53,47 +53,58 @@ export interface VersusPlayer {
   present: boolean;
   /** Left for good. */
   left: boolean;
-  /** This round's result; null while still playing. */
-  outcome: Outcome | null;
-  /** Only once the round is over. */
-  score: number | null;
+  /** Questions this player answered first, and correctly. */
+  score: number;
+  wrong: number;
+  /** Average time to answer, right or wrong; null before the first answer. */
   avgRtMs: number | null;
+  /** Got the current question wrong, so is locked out of it. */
+  out: boolean;
+  gaveUp: boolean;
 }
 
+/** One question, the same for both players. Colours are ColorId in stroop.ts. */
+export interface VersusQuestion {
+  word: string;
+  ink: string;
+  order: string[];
+  labelInks: string[] | null;
+}
+
+/** Times are the server's clock, in milliseconds. */
 export interface VersusMatch {
-  /** Server time of this state: replies can arrive out of order. */
+  /** When this state was read: replies can arrive out of order. */
   at: number;
   code: string;
   mode: VersusMode;
   topic: string;
   status: "lobby" | "playing" | "finished" | "closed";
+  /** Games played or started in this match. */
   round: number;
-  /** Only while playing. */
-  seed: number | null;
-  /** Milliseconds since the round's start; negative before it. */
-  startedMsAgo: number | null;
   /** Which player is reading this. */
   seat: 1 | 2;
+  endsAt: number | null;
+  /** Current question (from 0), and when it appears. */
+  q: number;
+  qAt: number | null;
+  question: VersusQuestion | null;
+  /** The question before: its ink, and who took it (null = nobody). */
+  last: { winner: 1 | 2 | null; ink: string } | null;
   players: VersusPlayer[];
 }
 
 /**
- * Seat that won a finished round, or 0 for a draw. Higher score, then faster
- * average. A player with no counted result loses to one who has one.
+ * Seat that won a finished game, or 0 for a draw. More points, then the
+ * faster average. Giving up loses.
  */
 export function winnerOf(players: VersusPlayer[]): 0 | 1 | 2 {
   const a = players.find((p) => p.seat === 1);
   const b = players.find((p) => p.seat === 2);
-  const aIn = a?.outcome === "scored";
-  const bIn = b?.outcome === "scored";
-  if (!aIn && !bIn) return 0;
-  if (!bIn) return 1;
-  if (!aIn) return 2;
-  const byScore = (a!.score ?? 0) - (b!.score ?? 0);
-  if (byScore) return byScore > 0 ? 1 : 2;
-  const byTime = (a!.avgRtMs ?? 0) - (b!.avgRtMs ?? 0);
-  if (byTime) return byTime < 0 ? 1 : 2;
-  return 0;
+  if (!a || !b) return 0;
+  if (a.gaveUp !== b.gaveUp) return a.gaveUp ? 2 : 1;
+  if (a.score !== b.score) return a.score > b.score ? 1 : 2;
+  const [x, y] = [a.avgRtMs ?? Infinity, b.avgRtMs ?? Infinity];
+  return x === y || a.score === 0 ? 0 : x < y ? 1 : 2;
 }
 
 /* ---------- guest nicknames ---------- */
