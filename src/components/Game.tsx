@@ -5,7 +5,7 @@ import { COLORS, paletteFor, type ColorId } from "@/lib/colors";
 import type { Difficulty } from "@/lib/difficulty";
 import type { Settings } from "@/lib/settings";
 import { sfx, startDrone, stopDrone } from "@/lib/sfx";
-import type { RankedRun } from "@/lib/ranked";
+import { COUNTDOWN_MS, RANKED_WAIT_MS, type RankedRun } from "@/lib/ranked";
 import { silence, speak } from "@/lib/soundbot";
 import { seededRandom, type Rand } from "@shared/stroop";
 import {
@@ -29,9 +29,6 @@ interface Props {
    */
   ranked: Promise<RankedRun | null> | null;
 }
-
-/** Extra wait after the countdown for a ranked run before playing unranked. */
-const RANKED_WAIT_MS = 5000;
 
 type RankState = "connecting" | "ranked" | "unranked";
 
@@ -266,7 +263,7 @@ export function Game({
         setRankState(run ? "ranked" : "unranked");
         begin();
       });
-    }, 2400);
+    }, COUNTDOWN_MS);
 
     return () => {
       finished = true;

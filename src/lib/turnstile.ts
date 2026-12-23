@@ -87,22 +87,30 @@ export function warmTurnstile() {
   void ensureWidget().catch(() => {});
 }
 
-/** A fresh single-use token, or null if the check failed or took too long. */
-export async function takeTurnstileToken(timeoutMs = 8000): Promise<string | null> {
+/**
+ * A fresh single-use token, or null if the check failed or took longer than
+ * `timeoutMs` (script loading included). A token that arrives too late isn't
+ * spent: it stays ready for the next run.
+ */
+export async function takeTurnstileToken(timeoutMs: number): Promise<string | null> {
+  const deadline = performance.now() + timeoutMs;
+  // Only the newest run needs a token; an earlier one still waiting was aborted.
+  settle(null);
   let api: TurnstileApi | null;
   try {
     api = await ensureWidget();
   } catch {
     return null;
   }
-  if (!api || !widgetId) return null;
+  const remaining = deadline - performance.now();
+  if (!api || !widgetId || remaining <= 0) return null;
   const t =
     token ??
     (await new Promise<string | null>((resolve) => {
       const timer = setTimeout(() => {
         waiters = waiters.filter((w) => w !== done);
         resolve(null);
-      }, timeoutMs);
+      }, remaining);
       const done = (v: string | null) => {
         clearTimeout(timer);
         resolve(v);
@@ -110,7 +118,9 @@ export async function takeTurnstileToken(timeoutMs = 8000): Promise<string | nul
       waiters.push(done);
     }));
   // Tokens are single-use: spend this one and start on the next.
-  token = null;
-  if (t) api.reset(widgetId);
+  if (t) {
+    token = null;
+    api.reset(widgetId);
+  }
   return t;
 }

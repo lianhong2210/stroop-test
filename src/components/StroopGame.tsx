@@ -15,6 +15,7 @@ import { attachProgressSync, useProgressSync } from "@/lib/progressSync";
 import {
   finishRankedRun,
   startRankedRun,
+  warmRankedRun,
   type RankedRun,
   type Submission,
 } from "@/lib/ranked";
@@ -82,6 +83,11 @@ export function StroopGame() {
   useEffect(() => {
     if (auth.status === "signed-in") warmTurnstile();
   }, [auth.status]);
+
+  // Same for the server: wake it whenever a run could be started next.
+  useEffect(() => {
+    if (auth.status === "signed-in" && screen !== "game") warmRankedRun();
+  }, [auth.status, screen]);
 
   // Leaderboard tabs: only modes this player can see, so it never gives away
   // a hidden mode.

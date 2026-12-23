@@ -5,6 +5,13 @@ import { getSupabase } from "./supabase";
 import { takeTurnstileToken } from "./turnstile";
 import type { RoundRecord } from "./trial";
 
+/** Length of the 3 · 2 · 1 countdown. The ranked run is requested as it starts. */
+export const COUNTDOWN_MS = 2400;
+/** Extra wait after the countdown for a ranked run before playing unranked. */
+export const RANKED_WAIT_MS = 1500;
+/** Time kept back from the bot check for the start-run call itself. */
+const START_RUN_MS = 500;
+
 /** A run issued by the server: its rounds come from `seed`. */
 export interface RankedRun {
   runId: string;
@@ -41,6 +48,18 @@ async function errorText(error: unknown): Promise<string> {
 }
 
 /**
+ * Wake the start-run function so the real call doesn't pay for a cold start.
+ * OPTIONS only: it issues nothing and doesn't count towards the hourly limit.
+ */
+export function warmRankedRun() {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!base) return;
+  void fetch(new URL("/functions/v1/start-run", base), {
+    method: "OPTIONS",
+  }).catch(() => {});
+}
+
+/**
  * Ask the server for a ranked run: passes the bot check, then gets a seed.
  * Resolves to null if anything fails, and the game runs unranked instead.
  */
@@ -49,7 +68,9 @@ export async function startRankedRun(
 ): Promise<RankedRun | null> {
   const sb = getSupabase();
   if (!sb) return null;
-  const token = await takeTurnstileToken();
+  const token = await takeTurnstileToken(
+    COUNTDOWN_MS + RANKED_WAIT_MS - START_RUN_MS,
+  );
   if (!token) {
     console.warn("[ranked] bot check unavailable; playing unranked");
     return null;

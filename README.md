@@ -167,7 +167,7 @@ Playing never needs an account. To get on the leaderboard, choose **Sign in** on
 
 Review held runs and moderate players from the Supabase SQL editor: see [Fair play and moderation](docs/backend-setup.md#part-8-fair-play-and-moderation).
 
-If the bot check or the server doesn't answer within a few seconds of the countdown, the run still plays, just unranked.
+If the bot check or the server doesn't answer within 1.5 seconds of the countdown ending, the run still plays, just unranked.
 
 ## Accessibility
 
