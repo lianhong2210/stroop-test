@@ -1685,6 +1685,11 @@ html[data-sound="known"] .gate {
   margin-top: 16px;
 }
 
+/* fixed name column, so every description starts at the same place */
+.versus-choice {
+  grid-template-columns: 22px 6.5em minmax(0, 1fr);
+}
+
 .versus-choice:has(input:disabled) {
   opacity: 0.5;
 }
