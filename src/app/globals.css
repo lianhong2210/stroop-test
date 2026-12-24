@@ -1599,6 +1599,28 @@ html[data-sound="known"] .gate {
   color: var(--paper-dim);
 }
 
+.account-form small.is-bad {
+  color: var(--blood);
+}
+
+/* The typed name isn't valid: Save is struck out with a red cross. */
+.account-row .act.is-locked {
+  position: relative;
+  cursor: not-allowed;
+}
+
+.account-row .act.is-locked::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --stroke: transparent calc(50% - 1.5px), var(--blood) calc(50% - 1px),
+    var(--blood) calc(50% + 1px), transparent calc(50% + 1.5px);
+  background:
+    linear-gradient(to top right, var(--stroke)),
+    linear-gradient(to bottom right, var(--stroke));
+}
+
 .account-ok {
   margin: 10px 0 0;
   color: var(--paper-ink);
