@@ -97,6 +97,8 @@ export function AccountPanel({ auth, onClose }: Props) {
   };
 
   const valid = USERNAME_PATTERN.test(name.trim());
+  /** Save is crossed out. Not while the current name is still loading. */
+  const locked = Boolean(auth.profile) && !valid;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -143,17 +145,21 @@ export function AccountPanel({ auth, onClose }: Props) {
                   autoComplete="off"
                   spellCheck={false}
                   disabled={busy || !auth.profile}
+                  aria-invalid={locked && name !== ""}
                   aria-describedby="username-help"
                 />
                 <button
-                  className="act"
+                  className={`act lockable ${locked ? "is-locked" : ""}`}
                   type="submit"
                   disabled={busy || !valid || name.trim() === current}
                 >
                   Save
                 </button>
               </div>
-              <small id="username-help">
+              <small
+                id="username-help"
+                className={locked && name !== "" ? "is-bad" : undefined}
+              >
                 3–16 letters, numbers, _ or -. Everyone can see it.
               </small>
             </form>

@@ -1607,6 +1607,7 @@ html[data-sound="known"] .gate {
    are drawn left to right one after the other, and pulled back in reverse. */
 .lockable {
   position: relative;
+  padding-inline: 10px;
 }
 
 .lockable.is-locked {
@@ -2000,6 +2001,9 @@ html[data-sound="known"] .gate {
 
 .google-btn {
   min-height: 44px;
+  /* Google's frame is light. In a dark-scheme page, browsers would paint a
+     white box behind it. */
+  color-scheme: light;
 }
 
 .google-btn:empty {

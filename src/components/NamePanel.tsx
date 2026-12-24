@@ -82,7 +82,7 @@ export function NamePanel({ current, onClose }: Props) {
               aria-describedby="guest-name-help"
             />
             <button
-              className={`act act-primary lockable ${valid ? "" : "is-locked"}`}
+              className={`act lockable ${valid ? "" : "is-locked"}`}
               type="submit"
               disabled={busy || !valid}
             >
