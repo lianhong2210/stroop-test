@@ -41,7 +41,7 @@ export default function PrivacyPage() {
           Your runs still count for the leaderboard. When you start your first
           run, the game creates a guest record with a random username and no
           email address or real name. It stores the same things about your runs
-          as for an account: see the list below. After your first score you can
+          as for an account: see the list below. After your first run you can
           choose the name that is shown, or keep the random one. If you later
           sign in with Google, your guest scores move to your account.
         </p>

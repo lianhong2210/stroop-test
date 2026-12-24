@@ -43,7 +43,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "How do I get on the leaderboard?",
-    a: "Just play. Every run is checked by the server, and your best score in each mode counts. After your first score you can choose the name to show. Sign in with Google to keep your scores on every device. The board shows the top five per mode.",
+    a: "Just play. Every run is checked by the server, and your best score in each mode counts. After your first run you can choose the name to show. Sign in with Google to keep your scores on every device. The board shows the top five per mode.",
   },
 ];
 
@@ -153,7 +153,7 @@ export default function HowToPlayPage() {
         </p>
         <p>
           Your runs go on the leaderboard, which shows the top five players in
-          each mode. You don&apos;t need an account: after your first score you
+          each mode. You don&apos;t need an account: after your first run you
           can pick a name. Sign in with Google to keep your scores on every
           device. Every ranked run is checked by the server, so scores have to
           be played, not typed in.

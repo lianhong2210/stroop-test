@@ -117,18 +117,16 @@ export function StroopGame() {
     }
   }, [canRank, gate, screen]);
 
-  // A guest's first score reached the server: ask once for a name to show on
-  // the leaderboard. Until then (or if they skip) it's under a random one.
+  // Every guest is asked once for a leaderboard name, after the first run they
+  // finish, whatever the score and however much they played before guests were
+  // ranked. Until then (or if they skip) they're under a random one.
   const guestId = auth.status === "guest" ? auth.user.id : null;
   const namedGuest = useStore(guestNamedStore);
-  const hasScore =
-    (submission?.status === "accepted" || submission?.status === "held") &&
-    submission.score > 0;
   const askName =
     guestId !== null &&
     guestId !== namedGuest &&
-    hasScore &&
     screen === "results" &&
+    submission?.status !== "pending" &&
     modal === null;
   useEffect(() => {
     if (!askName) return;

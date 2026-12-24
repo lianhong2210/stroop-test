@@ -297,7 +297,7 @@ Once the app code is in place:
    - In Supabase, **Authentication → Users** lists you.
 2. Start a run. No captcha appears. In Supabase, **Edge Functions → start-run → Logs** shows a successful Turnstile check.
 3. Finish a run. Your score appears in the leaderboard.
-   - Do the same in a private window without signing in. After the first score you're asked for a name, and it shows on the board.
+   - Do the same in a private window without signing in. After the first run you're asked for a name, and it shows on the board.
 4. Repeat on `https://stroop.lianhonglim.my` after deploying.
 
 ### Common errors

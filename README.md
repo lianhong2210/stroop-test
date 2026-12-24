@@ -136,7 +136,7 @@ If you chose **Continue without sound** on the opening screen, Settings shows a 
 Playing never needs an account, and neither does the leaderboard. Signing in with Google (**Sign in** on the menu) keeps scores and progress on every device.
 
 - **Guests:** the first run of someone who isn't signed in creates a guest, which is a Supabase anonymous user. Their runs are checked and ranked like anyone else's.
-  - **Name:** after their first ranked score they're asked once for a name. Until then, or if they skip it, they're listed under a random one. They can change it later under **Guest** on the menu. Names go through the same word filter as versus nicknames.
+  - **Name:** after the first run they finish, whatever the score, they're asked once for a name. That includes people who played before guests were ranked. Until then, or if they skip it, they're listed under a random one. They can change it later under **Guest** on the menu. Names go through the same word filter as versus nicknames.
   - **Signing in:** the guest's scores move to the account (`claim-guest`). The name moves too, if the account still has its random one.
   - **One browser:** clearing site data loses the guest. Their old score stays on the board, and the next run starts a new guest.
   - **If a guest can't be created** (anonymous sign-ins are off, or the server doesn't answer), the run plays unranked.

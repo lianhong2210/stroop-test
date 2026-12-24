@@ -11,7 +11,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** After a guest's first ranked run: the name to show on the leaderboard. */
+/** After a guest's first finished run: the name to show on the leaderboard. */
 export function NamePanel({ current, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
