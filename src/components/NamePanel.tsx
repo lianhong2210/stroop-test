@@ -18,8 +18,8 @@ export function NamePanel({ current, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = USERNAME_PATTERN.test(name.trim());
-  /** Something is typed, but it can't be a name: Save is crossed out. */
-  const locked = name !== "" && !valid;
+  /** Something is typed, but it can't be a name: the rule turns red. */
+  const invalid = name !== "" && !valid;
 
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -78,18 +78,18 @@ export function NamePanel({ current, onClose }: Props) {
               autoComplete="off"
               spellCheck={false}
               disabled={busy}
-              aria-invalid={locked}
+              aria-invalid={invalid}
               aria-describedby="guest-name-help"
             />
             <button
-              className={`act act-primary ${locked ? "is-locked" : ""}`}
+              className={`act act-primary lockable ${valid ? "" : "is-locked"}`}
               type="submit"
               disabled={busy || !valid}
             >
               Save
             </button>
           </div>
-          <small id="guest-name-help" className={locked ? "is-bad" : undefined}>
+          <small id="guest-name-help" className={invalid ? "is-bad" : undefined}>
             3–16 letters, numbers, _ or -. Everyone can see it.{" "}
             <Link href="/privacy">Privacy</Link>
           </small>

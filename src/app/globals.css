@@ -1603,14 +1603,18 @@ html[data-sound="known"] .gate {
   color: var(--blood);
 }
 
-/* The typed name isn't valid: Save is struck out with a red cross. */
-.account-row .act.is-locked {
+/* Save is struck out with a red cross until there's a valid name. The strokes
+   are drawn left to right one after the other, and pulled back in reverse. */
+.lockable {
   position: relative;
+}
+
+.lockable.is-locked {
   cursor: not-allowed;
 }
 
-.account-row .act.is-locked::before,
-.account-row .act.is-locked::after {
+.lockable::before,
+.lockable::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1622,23 +1626,31 @@ html[data-sound="known"] .gate {
     var(--blood) calc(50% + 1px),
     transparent calc(50% + 1.5px)
   );
-  animation: strike 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 /* Top left to bottom right, then bottom left to top right. */
-.account-row .act.is-locked::before {
+.lockable::before {
   --slant: to top right;
+  transition-delay: 140ms;
 }
 
-.account-row .act.is-locked::after {
+.lockable::after {
   --slant: to bottom right;
-  animation-delay: 140ms;
 }
 
-/* Each stroke is drawn from left to right. */
-@keyframes strike {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
+.lockable.is-locked::before,
+.lockable.is-locked::after {
+  clip-path: inset(0);
+}
+
+.lockable.is-locked::before {
+  transition-delay: 0s;
+}
+
+.lockable.is-locked::after {
+  transition-delay: 140ms;
 }
 
 .account-ok {
@@ -1966,8 +1978,9 @@ html[data-sound="known"] .gate {
   .tv-tear {
     display: none;
   }
-  .account-row .act.is-locked::after {
-    animation-delay: 0s;
+  .lockable::before,
+  .lockable::after {
+    transition: none;
   }
 }
 
