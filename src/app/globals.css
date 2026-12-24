@@ -1609,16 +1609,36 @@ html[data-sound="known"] .gate {
   cursor: not-allowed;
 }
 
+.account-row .act.is-locked::before,
 .account-row .act.is-locked::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  --stroke: transparent calc(50% - 1.5px), var(--blood) calc(50% - 1px),
-    var(--blood) calc(50% + 1px), transparent calc(50% + 1.5px);
-  background:
-    linear-gradient(to top right, var(--stroke)),
-    linear-gradient(to bottom right, var(--stroke));
+  background: linear-gradient(
+    var(--slant),
+    transparent calc(50% - 1.5px),
+    var(--blood) calc(50% - 1px),
+    var(--blood) calc(50% + 1px),
+    transparent calc(50% + 1.5px)
+  );
+  animation: strike 180ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+/* Top left to bottom right, then bottom left to top right. */
+.account-row .act.is-locked::before {
+  --slant: to top right;
+}
+
+.account-row .act.is-locked::after {
+  --slant: to bottom right;
+  animation-delay: 140ms;
+}
+
+/* Each stroke is drawn from left to right. */
+@keyframes strike {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
 }
 
 .account-ok {
@@ -1945,6 +1965,9 @@ html[data-sound="known"] .gate {
   .tv-static,
   .tv-tear {
     display: none;
+  }
+  .account-row .act.is-locked::after {
+    animation-delay: 0s;
   }
 }
 
